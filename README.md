@@ -4,10 +4,10 @@
 **Student:** Vinit Agrawal (`23f3002456`)
 
 ## Project Links
+- **Live Streamlit App:** [SurfaceGuard AI Web App](https://dl-genai-project-26-t3-5xmbtjh5ccck56czd2yypb.streamlit.app/)
 - **Kaggle Notebook:** [dl-23f3002456-notebook-t32026](https://www.kaggle.com/code/vinitagr1/dl-23f3002456-notebook-t32026)
 - **Weights & Biases Logs:** [23f3002456-t32026](https://forge.coreweave.com/wandb/23f3002456-dl-genai-project/23f3002456-t32026?nw=nwuservinitagrawal)
 - **Trained Model Weights (Hugging Face):** [vini-cyberpunk/surfaceguard-model](https://huggingface.co/vini-cyberpunk/surfaceguard-model)
-- **Live Streamlit App:** *<paste your live streamlit.app link here>*
 
 ## Overview
 This project builds a pixel-level defect segmentation pipeline for the **SurfaceGuard AI** Kaggle competition: detecting four surface defect types (`defect_a`, `defect_b`, `defect_c`, `defect_d`) on `128x800` grayscale steel strips (`11,393` train, `3,000` test images).
