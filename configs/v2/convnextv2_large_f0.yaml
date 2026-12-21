@@ -35,7 +35,7 @@ train:
   fold: 0
   epochs: 14
   batch_size: 4
-  grad_accum_steps: 4
+  grad_accum_steps: 2
   num_workers: 4
   lr: 8.0e-5
   weight_decay: 1.0e-2

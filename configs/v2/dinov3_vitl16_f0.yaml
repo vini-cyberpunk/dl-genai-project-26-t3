@@ -34,7 +34,7 @@ loss:
 train:
   fold: 0
   epochs: 13
-  batch_size: 4
+  batch_size: 2
   grad_accum_steps: 4
   num_workers: 4
   lr: 1.5e-4

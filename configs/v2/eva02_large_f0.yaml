@@ -2,10 +2,10 @@
 seed: 42
 
 data:
-  data_dir: "./data/raw"
-  train_csv: "./data/raw/train.csv"
-  train_images_dir: "./data/raw/train"
-  sample_submission_csv: "./data/raw/sample_submission.csv"
+  data_dir: "./data"
+  train_csv: "./data/train.csv"
+  train_images_dir: "./data/train"
+  sample_submission_csv: "./data/sample_submission.csv"
   folds_csv: "./configs/v2/folds.csv"
   image_height: 128
   image_width: 800
@@ -34,7 +34,7 @@ loss:
 train:
   fold: 0
   epochs: 11
-  batch_size: 4
+  batch_size: 2
   grad_accum_steps: 4
   num_workers: 4
   lr: 1.0e-4

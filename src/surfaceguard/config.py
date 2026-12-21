@@ -45,6 +45,9 @@ class ModelConfig(BaseModel):
     decoder_channels: tuple[int, int, int, int] = (256, 128, 64, 32)
     drop_path_rate: float = Field(default=0.0, ge=0.0, lt=1.0)
     grad_checkpointing: bool = False
+    use_highres_stem: bool = True
+    use_multiscale_presence: bool = True
+    use_input_norm: bool = True
 
 
 class LossConfig(BaseModel):

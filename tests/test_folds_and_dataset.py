@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 import torch
 from PIL import Image
 
@@ -16,6 +17,7 @@ from surfaceguard.data.dataset import (
     apply_jpeg_compression,
     apply_unsharp_or_blur,
     build_rle_lookup,
+    seed_worker,
 )
 from surfaceguard.data.folds import build_group_aware_folds, group_similar_embeddings
 from surfaceguard.data.rle import rle_encode
@@ -173,3 +175,26 @@ def test_domain_shift_augmentations_preserve_shape_dtype_and_masks(tmp_path: Pat
         assert float(xa.min()) >= 0.0 and float(xa.max()) <= 1.0
         assert int(ya[2].sum()) == int(mask.sum())
         assert int(ya[[0, 1, 3]].sum()) == 0
+
+
+def test_seed_worker_produces_distinct_rng_sequences(monkeypatch: pytest.MonkeyPatch) -> None:
+    import types
+
+    class _DummyDataset:
+        def __init__(self) -> None:
+            self._rng = np.random.default_rng(42)
+
+    ds_a = _DummyDataset()
+    ds_b = _DummyDataset()
+
+    monkeypatch.setattr(torch.utils.data, "get_worker_info", lambda: types.SimpleNamespace(dataset=ds_a))
+    monkeypatch.setattr(torch, "initial_seed", lambda: 1001)
+    seed_worker(0)
+    seq_a = ds_a._rng.random(5)
+
+    monkeypatch.setattr(torch.utils.data, "get_worker_info", lambda: types.SimpleNamespace(dataset=ds_b))
+    monkeypatch.setattr(torch, "initial_seed", lambda: 1002)
+    seed_worker(1)
+    seq_b = ds_b._rng.random(5)
+
+    assert not np.allclose(seq_a, seq_b)

@@ -68,6 +68,9 @@ def build_model(
     decoder_channels: tuple[int, int, int, int] = (256, 128, 64, 32),
     drop_path_rate: float = 0.0,
     grad_checkpointing: bool = False,
+    use_highres_stem: bool = True,
+    use_multiscale_presence: bool = True,
+    use_input_norm: bool = True,
 ) -> nn.Module:
     """Instantiate a SurfaceGuard segmentation model from canonical name or class alias."""
     canonical = normalize_arch_name(arch)
@@ -110,6 +113,9 @@ def build_model(
             decoder_channels=decoder_channels,
             drop_path_rate=drop_path_rate,
             grad_checkpointing=grad_checkpointing,
+            use_highres_stem=use_highres_stem,
+            use_multiscale_presence=use_multiscale_presence,
+            use_input_norm=use_input_norm,
         )
     return EdgeContrastPlusUNet(
         backbone_name=backbone,

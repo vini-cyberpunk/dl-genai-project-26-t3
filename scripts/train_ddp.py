@@ -13,6 +13,7 @@ from typing import Any
 import pandas as pd
 import torch
 import torch.distributed as dist
+from sklearn.model_selection import StratifiedShuffleSplit
 from torch.utils.data import DataLoader
 from torch.utils.data.distributed import DistributedSampler
 
@@ -21,7 +22,7 @@ if str(_SRC_DIR) not in sys.path:
     sys.path.insert(0, str(_SRC_DIR))
 
 from surfaceguard.config import load_config  # noqa: E402
-from surfaceguard.data.dataset import SurfaceDataset, build_rle_lookup  # noqa: E402
+from surfaceguard.data.dataset import SurfaceDataset, build_rle_lookup, seed_worker  # noqa: E402
 from surfaceguard.training.trainer import resolve_device  # noqa: E402
 from surfaceguard.training.trainer_v2 import train_v2  # noqa: E402
 
@@ -41,8 +42,60 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--output-dir", type=str, default=None)
     parser.add_argument("--resume", action="store_true", default=None)
     parser.add_argument("--max-runtime-minutes", type=float, default=None)
+    parser.add_argument("--train-subset-frac", type=float, default=None)
+    parser.add_argument("--freeze-backbone-epochs", type=int, default=None)
+    parser.add_argument("--use-highres-stem", dest="use_highres_stem", action="store_true", default=None)
+    parser.add_argument("--no-highres-stem", dest="use_highres_stem", action="store_false")
+    parser.add_argument("--use-input-norm", dest="use_input_norm", action="store_true", default=None)
+    parser.add_argument("--no-input-norm", dest="use_input_norm", action="store_false")
+    parser.add_argument(
+        "--use-multiscale-presence",
+        dest="use_multiscale_presence",
+        action="store_true",
+        default=None,
+    )
+    parser.add_argument("--no-multiscale-presence", dest="use_multiscale_presence", action="store_false")
     parser.add_argument("--no-pretrained", dest="pretrained", action="store_false", default=None)
     return parser
+
+
+def _stratified_subset_ids(
+    train_ids: list[str],
+    train_df: pd.DataFrame,
+    frac: float,
+    seed: int,
+) -> list[str]:
+    if not (0.0 < frac <= 1.0):
+        raise ValueError(f"--train-subset-frac must be in (0, 1], got {frac}")
+    if frac == 1.0:
+        return train_ids
+
+    df = train_df.assign(
+        image_id=train_df["image_id"].astype(str),
+        has_defect=train_df["mask_rle"].fillna("").astype(str).str.strip() != "",
+    )
+    any_pos = df.groupby("image_id")["has_defect"].any()
+    c_pos = df.loc[df["defect_type"] == "defect_c"].groupby("image_id")["has_defect"].any()
+
+    labels: list[int] = []
+    for img_id in train_ids:
+        if bool(c_pos.get(img_id, False)):
+            labels.append(2)
+        elif bool(any_pos.get(img_id, False)):
+            labels.append(1)
+        else:
+            labels.append(0)
+
+    counts = pd.Series(labels).value_counts()
+    if len(counts) > 1 and int(counts.min()) >= 2:
+        splitter = StratifiedShuffleSplit(n_splits=1, train_size=frac, random_state=seed)
+        keep_idx, _ = next(splitter.split(train_ids, labels))
+        return [train_ids[int(i)] for i in sorted(keep_idx.tolist())]
+
+    rng = torch.Generator().manual_seed(seed)
+    n_keep = max(1, int(round(len(train_ids) * frac)))
+    perm = torch.randperm(len(train_ids), generator=rng)[:n_keep].tolist()
+    return [train_ids[int(i)] for i in sorted(perm)]
 
 
 def _init_distributed() -> tuple[bool, int, int, torch.device]:
@@ -85,6 +138,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         overrides["train"]["resume"] = args.resume
     if args.max_runtime_minutes is not None:
         overrides["train"]["max_runtime_minutes"] = args.max_runtime_minutes
+    if args.freeze_backbone_epochs is not None:
+        overrides["train"]["freeze_backbone_epochs"] = args.freeze_backbone_epochs
+    if args.use_highres_stem is not None:
+        overrides["model"]["use_highres_stem"] = args.use_highres_stem
+    if args.use_input_norm is not None:
+        overrides["model"]["use_input_norm"] = args.use_input_norm
+    if args.use_multiscale_presence is not None:
+        overrides["model"]["use_multiscale_presence"] = args.use_multiscale_presence
     if args.pretrained is not None:
         overrides["model"]["pretrained"] = args.pretrained
 
@@ -97,6 +158,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         fold_col = "fold_balanced" if "fold_balanced" in folds_df.columns else "fold"
         train_ids = folds_df.loc[folds_df[fold_col] != cfg.train.fold, "image_id"].astype(str).tolist()
         val_ids = folds_df.loc[folds_df[fold_col] == cfg.train.fold, "image_id"].astype(str).tolist()
+        if args.train_subset_frac is not None:
+            train_ids = _stratified_subset_ids(
+                train_ids=train_ids,
+                train_df=train_df,
+                frac=args.train_subset_frac,
+                seed=cfg.seed,
+            )
+            if local_rank == 0:
+                print(
+                    f"[Subset] Using stratified fraction {args.train_subset_frac:.3f}: "
+                    f"{len(train_ids)} train images"
+                )
         rle_map = build_rle_lookup(train_df)
 
         shape = (cfg.data.image_height, cfg.data.image_width)
@@ -127,6 +200,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             num_workers=cfg.train.num_workers,
             pin_memory=pin,
             drop_last=is_ddp,
+            worker_init_fn=seed_worker,
         )
         val_loader = DataLoader(
             val_ds,

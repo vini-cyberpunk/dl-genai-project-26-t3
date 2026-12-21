@@ -438,6 +438,9 @@ def build_encoder_adapter(
 class UnifiedStripBoundaryNet(nn.Module):
     """Unified segmentation model with GroupNorm-scSE decoder, boundary head, and presence head."""
 
+    input_mean: torch.Tensor
+    input_std: torch.Tensor
+
     def __init__(
         self,
         backbone_name: str = "convnextv2_large.fcmae_ft_in22k_in1k_384",
@@ -447,10 +450,21 @@ class UnifiedStripBoundaryNet(nn.Module):
         decoder_channels: tuple[int, int, int, int] = (256, 128, 64, 32),
         drop_path_rate: float = 0.0,
         grad_checkpointing: bool = False,
+        use_highres_stem: bool = True,
+        use_multiscale_presence: bool = True,
+        use_input_norm: bool = True,
     ) -> None:
         super().__init__()
         self.backbone_name = backbone_name
         self.num_classes = num_classes
+        self.use_highres_stem = use_highres_stem
+        self.use_multiscale_presence = use_multiscale_presence
+        self.use_input_norm = use_input_norm
+
+        if self.use_input_norm:
+            self.register_buffer("input_mean", torch.tensor(0.449, dtype=torch.float32))
+            self.register_buffer("input_std", torch.tensor(0.226, dtype=torch.float32))
+
         self.encoder = build_encoder_adapter(
             backbone_name=backbone_name,
             pretrained=pretrained,
@@ -466,14 +480,28 @@ class UnifiedStripBoundaryNet(nn.Module):
         self.dec8 = DecoderBlockGNSCSE(d0, c8, d1)
         self.dec4 = DecoderBlockGNSCSE(d1, c4, d2)
 
-        self.final_up = nn.Sequential(
-            nn.Upsample(scale_factor=2.0, mode="bilinear", align_corners=False),
-            ConvGNAct(d2, d3, kernel_size=3, padding=1),
-            nn.Upsample(scale_factor=2.0, mode="bilinear", align_corners=False),
-            ConvGNAct(d3, d3, kernel_size=3, padding=1),
-        )
+        if self.use_highres_stem:
+            self.stem_s1 = ConvGNAct(in_chans, 16, kernel_size=3, stride=1, padding=1)
+            self.stem_s2 = ConvGNAct(16, 32, kernel_size=3, stride=2, padding=1)
+            self.up2 = nn.Sequential(
+                nn.Upsample(scale_factor=2.0, mode="bilinear", align_corners=False),
+                ConvGNAct(d2, d3, kernel_size=3, padding=1),
+            )
+            self.up1 = nn.Sequential(
+                ConvGNAct(d3 + 32, d3, kernel_size=3, padding=1),
+                nn.Upsample(scale_factor=2.0, mode="bilinear", align_corners=False),
+                ConvGNAct(d3, d3, kernel_size=3, padding=1),
+            )
+            hyper_in = d3 + d2 + d1 + 16
+        else:
+            self.final_up = nn.Sequential(
+                nn.Upsample(scale_factor=2.0, mode="bilinear", align_corners=False),
+                ConvGNAct(d2, d3, kernel_size=3, padding=1),
+                nn.Upsample(scale_factor=2.0, mode="bilinear", align_corners=False),
+                ConvGNAct(d3, d3, kernel_size=3, padding=1),
+            )
+            hyper_in = d3 + d2 + d1
 
-        hyper_in = d3 + d2 + d1
         hyper_ch = d2
         bnd_ch = max(d3, 16)
         self.hyper_proj = ConvGNAct(hyper_in, hyper_ch, kernel_size=3, padding=1)
@@ -490,11 +518,12 @@ class UnifiedStripBoundaryNet(nn.Module):
             nn.Conv2d(hyper_ch, num_classes, kernel_size=1),
         )
 
+        pres_in = d0 * 2 + d2 if self.use_multiscale_presence else d0 * 2
         pres_mid = max(d0 // 2, 32)
         self.presence_head = nn.Sequential(
-            nn.LayerNorm(d0 * 2),
+            nn.LayerNorm(pres_in),
             nn.Dropout(p=0.1),
-            nn.Linear(d0 * 2, pres_mid),
+            nn.Linear(pres_in, pres_mid),
             nn.SiLU(inplace=True),
             nn.Linear(pres_mid, num_classes),
         )
@@ -516,21 +545,43 @@ class UnifiedStripBoundaryNet(nn.Module):
         x: torch.Tensor,
         return_aux: bool = False,
     ) -> torch.Tensor | dict[str, torch.Tensor]:
-        s4, s8, s16, s32 = self.encoder(x)
+        if self.use_input_norm:
+            mean = self.input_mean.to(device=x.device, dtype=x.dtype)
+            std = self.input_std.to(device=x.device, dtype=x.dtype)
+            x_in = (x - mean) / std
+        else:
+            x_in = x
+
+        s4, s8, s16, s32 = self.encoder(x_in)
         bottleneck = self.strip(s32)
 
         f16 = self.dec16(bottleneck, s16)
         f8 = self.dec8(f16, s8)
         f4 = self.dec4(f8, s4)
 
-        target_hw = x.shape[2:]
-        u0 = cast(torch.Tensor, self.final_up(f4))
+        target_hw = x_in.shape[2:]
+        if self.use_highres_stem:
+            stem1 = self.stem_s1(x_in)
+            stem2 = self.stem_s2(stem1)
+            u2 = cast(torch.Tensor, self.up2(f4))
+            if u2.shape[2:] != stem2.shape[2:]:
+                u2 = F.interpolate(u2, size=stem2.shape[2:], mode="bilinear", align_corners=False)
+            u0 = cast(torch.Tensor, self.up1(torch.cat([u2, stem2], dim=1)))
+        else:
+            stem1 = None
+            u0 = cast(torch.Tensor, self.final_up(f4))
+
         if u0.shape[2:] != target_hw:
             u0 = F.interpolate(u0, size=target_hw, mode="bilinear", align_corners=False)
         f4_up = F.interpolate(f4, size=target_hw, mode="bilinear", align_corners=False)
         f8_up = F.interpolate(f8, size=target_hw, mode="bilinear", align_corners=False)
 
-        hyper = self.hyper_proj(torch.cat([u0, f4_up, f8_up], dim=1))
+        hyper_parts = [u0, f4_up, f8_up]
+        if stem1 is not None:
+            if stem1.shape[2:] != target_hw:
+                stem1 = F.interpolate(stem1, size=target_hw, mode="bilinear", align_corners=False)
+            hyper_parts.append(stem1)
+        hyper = self.hyper_proj(torch.cat(hyper_parts, dim=1))
         bnd_feat = cast(torch.Tensor, self.boundary_feat(hyper))
         boundary_logits = cast(torch.Tensor, self.boundary_head(bnd_feat))
 
@@ -542,7 +593,10 @@ class UnifiedStripBoundaryNet(nn.Module):
 
         p_avg = F.adaptive_avg_pool2d(bottleneck, 1).flatten(1)
         p_max = F.adaptive_max_pool2d(bottleneck, 1).flatten(1)
-        presence_logits = cast(torch.Tensor, self.presence_head(torch.cat([p_avg, p_max], dim=1)))
+        pres_parts = [p_avg, p_max]
+        if self.use_multiscale_presence:
+            pres_parts.append(F.adaptive_max_pool2d(f4, 1).flatten(1))
+        presence_logits = cast(torch.Tensor, self.presence_head(torch.cat(pres_parts, dim=1)))
         return {
             "seg_logits": seg_logits,
             "boundary_logits": boundary_logits,

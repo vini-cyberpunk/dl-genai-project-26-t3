@@ -42,18 +42,31 @@ def build_rle_lookup(df: pd.DataFrame) -> dict[tuple[str, str], str]:
     return lookup
 
 
+def seed_worker(worker_id: int) -> None:
+    """Re-seed each DataLoader worker's SurfaceDataset RNG after fork/spawn."""
+    del worker_id
+    info = torch.utils.data.get_worker_info()
+    if info is None:
+        return
+    worker_seed = int(torch.initial_seed() % (2**32))
+    dataset = info.dataset
+    if hasattr(dataset, "_rng"):
+        dataset._rng = np.random.default_rng(worker_seed)
+    np.random.seed(worker_seed)
+
+
 def apply_unsharp_or_blur(
     img: np.ndarray,
     rng: np.random.Generator,
     mode: str | None = None,
 ) -> np.ndarray:
-    """Apply mild unsharp-mask sharpening or Gaussian blur to a float32 [0, 1] strip."""
+    """Apply mild unsharp-mask sharpening (65%) or Gaussian blur (35%) to a float32 [0, 1] strip."""
     choice = mode
     if choice is None:
-        choice = "sharpen" if float(rng.random()) < 0.5 else "blur"
+        choice = "sharpen" if float(rng.random()) < 0.65 else "blur"
     if choice == "sharpen":
         sigma = float(rng.uniform(0.6, 1.4))
-        amount = float(rng.uniform(0.25, 0.85))
+        amount = float(rng.uniform(0.30, 1.05))
         blurred = np.asarray(cv2.GaussianBlur(img, (0, 0), sigmaX=sigma), dtype=np.float32)
         return np.asarray(np.clip(img + amount * (img - blurred), 0.0, 1.0), dtype=np.float32)
     sigma = float(rng.uniform(0.4, 1.0))

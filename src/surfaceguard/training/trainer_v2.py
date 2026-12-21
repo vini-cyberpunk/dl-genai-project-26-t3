@@ -372,6 +372,9 @@ def train_v2(
             decoder_channels=cfg.model.decoder_channels,
             drop_path_rate=cfg.model.drop_path_rate,
             grad_checkpointing=cfg.model.grad_checkpointing,
+            use_highres_stem=cfg.model.use_highres_stem,
+            use_multiscale_presence=cfg.model.use_multiscale_presence,
+            use_input_norm=cfg.model.use_input_norm,
         )
     )
     base_model.to(dev)
@@ -543,6 +546,9 @@ def train_v2(
                         "arch": cfg.model.arch,
                         "backbone": cfg.model.backbone,
                         "decoder_channels": list(cfg.model.decoder_channels),
+                        "use_highres_stem": cfg.model.use_highres_stem,
+                        "use_multiscale_presence": cfg.model.use_multiscale_presence,
+                        "use_input_norm": cfg.model.use_input_norm,
                     },
                     best_ckpt_path,
                 )
@@ -559,6 +565,9 @@ def train_v2(
                     "history": history,
                     "arch": cfg.model.arch,
                     "backbone": cfg.model.backbone,
+                    "use_highres_stem": cfg.model.use_highres_stem,
+                    "use_multiscale_presence": cfg.model.use_multiscale_presence,
+                    "use_input_norm": cfg.model.use_input_norm,
                 },
                 last_ckpt_path,
             )

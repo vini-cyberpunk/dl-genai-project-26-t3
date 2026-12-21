@@ -57,7 +57,21 @@ def test_unified_strip_boundary_net_shapes_and_gn_decoder(
     assert isinstance(model, UnifiedStripBoundaryNet)
 
     # Decoder and auxiliary heads must not depend on BatchNorm2d
-    for head_name in ("strip", "dec16", "dec8", "dec4", "final_up", "hyper_proj", "boundary_feat", "seg_head", "presence_head"):
+    head_names = (
+        "strip",
+        "dec16",
+        "dec8",
+        "dec4",
+        "stem_s1",
+        "stem_s2",
+        "up2",
+        "up1",
+        "hyper_proj",
+        "boundary_feat",
+        "seg_head",
+        "presence_head",
+    )
+    for head_name in head_names:
         assert not _has_batchnorm(getattr(model, head_name)), f"Found BatchNorm in {head_name}"
 
     x = torch.randn(1, 1, hw[0], hw[1])
@@ -244,17 +258,84 @@ def test_v2_stability_and_runtime_config_values() -> None:
         assert cfg.train.layer_decay == pytest.approx(0.75)
         assert cfg.train.grad_clip_norm == pytest.approx(0.5)
         assert cfg.train.epochs == 14
+        assert cfg.train.batch_size == 4
+        assert cfg.train.grad_accum_steps == 2
+        assert cfg.train.batch_size * cfg.train.grad_accum_steps * 2 == 16
         assert cfg.train.max_runtime_minutes == pytest.approx(650.0)
+        assert cfg.model.use_highres_stem is True
+        assert cfg.model.use_multiscale_presence is True
+        assert cfg.model.use_input_norm is True
 
-    assert load_config("configs/v2/dinov3_vitl16_f0.yaml").train.epochs == 13
-    assert load_config("configs/v2/eva02_large_f0.yaml").train.epochs == 11
-    assert load_config("configs/v2/dinov3_vitl16_f0.yaml").train.max_runtime_minutes == pytest.approx(650.0)
-    assert load_config("configs/v2/eva02_large_f0.yaml").train.max_runtime_minutes == pytest.approx(650.0)
+    dinov3_vit = load_config("configs/v2/dinov3_vitl16_f0.yaml")
+    eva02 = load_config("configs/v2/eva02_large_f0.yaml")
+    assert dinov3_vit.train.epochs == 13
+    assert eva02.train.epochs == 11
+    for cfg in (dinov3_vit, eva02):
+        assert cfg.train.batch_size == 2
+        assert cfg.train.grad_accum_steps == 4
+        assert cfg.train.batch_size * cfg.train.grad_accum_steps * 2 == 16
+        assert cfg.train.max_runtime_minutes == pytest.approx(650.0)
+        assert cfg.model.use_highres_stem is True
+        assert cfg.model.use_multiscale_presence is True
+        assert cfg.model.use_input_norm is True
+    assert eva02.data.train_csv == Path("data/train.csv")
+    assert eva02.data.train_images_dir == Path("data/train")
 
     parsed = build_parser().parse_args(
-        ["--config", "configs/v2/convnextv2_large_f0.yaml", "--max-runtime-minutes", "12.5"]
+        [
+            "--config",
+            "configs/v2/convnextv2_large_f0.yaml",
+            "--max-runtime-minutes",
+            "12.5",
+            "--train-subset-frac",
+            "0.25",
+            "--freeze-backbone-epochs",
+            "1",
+            "--no-highres-stem",
+            "--no-input-norm",
+            "--no-multiscale-presence",
+        ]
     )
     assert parsed.max_runtime_minutes == pytest.approx(12.5)
+    assert parsed.train_subset_frac == pytest.approx(0.25)
+    assert parsed.freeze_backbone_epochs == 1
+    assert parsed.use_highres_stem is False
+    assert parsed.use_input_norm is False
+    assert parsed.use_multiscale_presence is False
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_unified_strip_boundary_net_feature_flag_toggles(enabled: bool) -> None:
+    model = build_model(
+        arch="unified_strip_boundary_net",
+        backbone="convnextv2_tiny",
+        pretrained=False,
+        decoder_channels=(64, 48, 32, 16),
+        use_highres_stem=enabled,
+        use_multiscale_presence=enabled,
+        use_input_norm=enabled,
+    )
+    assert isinstance(model, UnifiedStripBoundaryNet)
+    assert hasattr(model, "input_mean") is enabled
+    assert hasattr(model, "input_std") is enabled
+    assert hasattr(model, "stem_s1") is enabled
+    assert hasattr(model, "stem_s2") is enabled
+    assert hasattr(model, "up2") is enabled
+    assert hasattr(model, "up1") is enabled
+    assert hasattr(model, "final_up") is (not enabled)
+
+    x = torch.rand(1, 1, 64, 128)
+    out = model(x, return_aux=True)
+    assert set(out.keys()) == {"seg_logits", "boundary_logits", "presence_logits"}
+    assert out["seg_logits"].shape == (1, 4, 64, 128)
+    assert out["boundary_logits"].shape == (1, 4, 64, 128)
+    assert out["presence_logits"].shape == (1, 4)
+
+    loss = out["seg_logits"].mean() + out["boundary_logits"].mean() + out["presence_logits"].mean()
+    loss.backward()
+    for name, param in model.named_parameters():
+        if param.requires_grad:
+            assert param.grad is not None and torch.isfinite(param.grad).all(), f"Bad grad on {name}"
 
 
 def test_train_one_epoch_v2_float32_loss_and_nonfinite_guard(
