@@ -200,8 +200,8 @@ class HierarchicalTimmAdapter(BaseEncoderAdapter):
         )
 
 
-class ViTPatch16FPNAdapter(BaseEncoderAdapter):
-    """Multi-layer ViT-to-FPN pyramid adapter for patch-16 Vision Transformers (e.g. DINOv3)."""
+class ViTPatchFPNAdapter(BaseEncoderAdapter):
+    """Multi-layer ViT-to-FPN pyramid adapter for patch-14 and patch-16 Vision Transformers."""
 
     def __init__(
         self,
@@ -210,10 +210,12 @@ class ViTPatch16FPNAdapter(BaseEncoderAdapter):
         in_chans: int = 1,
         drop_path_rate: float = 0.0,
         out_indices: int | tuple[int, int, int, int] = 4,
+        patch_size: int = 16,
     ) -> None:
         super().__init__()
         self.backbone_name = backbone_name
         self.out_indices = out_indices
+        self.patch_size = patch_size
         kwargs: dict[str, Any] = {
             "pretrained": pretrained,
             "in_chans": in_chans,
@@ -254,9 +256,10 @@ class ViTPatch16FPNAdapter(BaseEncoderAdapter):
     def forward(
         self, x: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-        if x.shape[2] % 16 != 0 or x.shape[3] % 16 != 0:
+        ps = self.patch_size
+        if x.shape[2] % ps != 0 or x.shape[3] % ps != 0:
             raise ValueError(
-                f"Patch-16 ViT adapter requires input H and W divisible by 16, got {tuple(x.shape[2:])}"
+                f"Patch-{ps} ViT adapter requires input H and W divisible by {ps}, got {tuple(x.shape[2:])}"
             )
         feats = list(
             self.backbone.forward_intermediates(
@@ -276,6 +279,27 @@ class ViTPatch16FPNAdapter(BaseEncoderAdapter):
             cast(torch.Tensor, s8),
             cast(torch.Tensor, s16),
             cast(torch.Tensor, s32),
+        )
+
+
+class ViTPatch16FPNAdapter(ViTPatchFPNAdapter):
+    """Backwards-compatible alias for patch-16 ViT-to-FPN adapter."""
+
+    def __init__(
+        self,
+        backbone_name: str,
+        pretrained: bool = False,
+        in_chans: int = 1,
+        drop_path_rate: float = 0.0,
+        out_indices: int | tuple[int, int, int, int] = 4,
+    ) -> None:
+        super().__init__(
+            backbone_name=backbone_name,
+            pretrained=pretrained,
+            in_chans=in_chans,
+            drop_path_rate=drop_path_rate,
+            out_indices=out_indices,
+            patch_size=16,
         )
 
 
@@ -387,12 +411,16 @@ def build_encoder_adapter(
             in_chans=in_chans,
             drop_path_rate=drop_path_rate,
         )
-    elif "vit_" in lower and "patch16" in lower:
-        adapter = ViTPatch16FPNAdapter(
+    elif ("vit_" in lower and "patch16" in lower) or (
+        ("eva02_" in lower or "vit_" in lower) and "patch14" in lower
+    ):
+        patch_size = 14 if "patch14" in lower else 16
+        adapter = ViTPatchFPNAdapter(
             backbone_name=backbone_name,
             pretrained=pretrained,
             in_chans=in_chans,
             drop_path_rate=drop_path_rate,
+            patch_size=patch_size,
         )
     else:
         adapter = HierarchicalTimmAdapter(

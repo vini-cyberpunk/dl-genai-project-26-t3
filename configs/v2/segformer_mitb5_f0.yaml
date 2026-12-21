@@ -7,7 +7,7 @@ data:
   train_csv: "./data/train.csv"
   train_images_dir: "./data/train"
   sample_submission_csv: "./data/sample_submission.csv"
-  folds_csv: "./configs/folds_group099.csv"
+  folds_csv: "./configs/v2/folds.csv"
   image_height: 128
   image_width: 800
 

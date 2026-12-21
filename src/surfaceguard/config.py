@@ -26,7 +26,7 @@ class DataConfig(BaseModel):
     train_csv: Path = Path("./data/train.csv")
     train_images_dir: Path = Path("./data/train")
     sample_submission_csv: Path = Path("./data/sample_submission.csv")
-    folds_csv: Path = Path("./configs/folds_group099.csv")
+    folds_csv: Path = Path("./configs/v2/folds.csv")
     image_height: int = DEFAULT_IMAGE_HEIGHT
     image_width: int = DEFAULT_IMAGE_WIDTH
     n_splits: int = Field(default=5, ge=2)

@@ -74,21 +74,57 @@ def test_eda_summary_geometry_and_intensity(tmp_path: Path) -> None:
     assert intens["strips_with_near_black_edges"] == 1
     assert intens["defect_pixel_mean_u8"] < intens["clean_pixel_mean_u8"]
 
-    # End-to-end runner with synthetic folds CSV
-    folds_csv = tmp_path / "folds.csv"
-    pd.DataFrame(
-        {"image_id": ["img0", "img1"], "group": [0, 1], "fold_balanced": [0, 1]}
-    ).to_csv(folds_csv, index=False)
-    train_csv = tmp_path / "train.csv"
-    train_df.to_csv(train_csv, index=False)
+    # End-to-end runner generating fresh v2 summary, folds, and cv_manifest from raw inputs
+    # Add two more distinct strips so each stratification class has 2 members for n_splits=2
+    arr2 = np.full(shape, 100, dtype=np.uint8)
+    arr2[:16, :] = 180
+    Image.fromarray(arr2, mode="L").save(img_dir / "img2.png")
+    arr3 = np.full(shape, 90, dtype=np.uint8)
+    arr3[4:12, 10:20] = 40
+    arr3[18:26, 30:44] = 200
+    Image.fromarray(arr3, mode="L").save(img_dir / "img3.png")
 
-    full = run_eda_and_split_audit(train_csv, folds_csv, img_dir=img_dir, image_shape=shape)
+    extra_rows = []
+    for img_id, mapping in [
+        ("img2", {}),
+        ("img3", {"defect_a": rle_encode(mask_a), "defect_c": rle_encode(mask_c)}),
+    ]:
+        for cls_name in CLASSES:
+            extra_rows.append(
+                {
+                    "ID": f"{img_id}_{cls_name}",
+                    "image_id": img_id,
+                    "defect_type": cls_name,
+                    "mask_rle": mapping.get(cls_name, " "),
+                }
+            )
+    train_csv = tmp_path / "train.csv"
+    pd.concat([train_df, pd.DataFrame(extra_rows)], ignore_index=True).to_csv(train_csv, index=False)
+    out_summary = tmp_path / "v2" / "eda_summary.json"
+    out_folds = tmp_path / "v2" / "folds.csv"
+    out_manifest = tmp_path / "v2" / "cv_manifest.json"
+
+    full = run_eda_and_split_audit(
+        train_csv,
+        folds_csv=None,
+        img_dir=img_dir,
+        image_shape=shape,
+        n_splits=2,
+        out_summary_json=out_summary,
+        out_folds_csv=out_folds,
+        out_cv_manifest_json=out_manifest,
+    )
     assert full["fold_audit"]["is_leak_free"] is True
     assert "intensity_and_edges" in full
+    assert len(full["intensity_and_edges"]["defect_intensity_hist"]) == 16
+    assert out_summary.exists() and out_folds.exists() and out_manifest.exists()
+    manifest = json.loads(out_manifest.read_text(encoding="utf-8"))
+    assert manifest["split_method"] == "StratifiedGroupKFold"
+    assert manifest["is_leak_free"] is True
 
 
-def test_locked_folds_group099_has_zero_leakage() -> None:
-    folds_df = pd.read_csv("configs/folds_group099.csv")
+def test_archived_v1_folds_group099_has_zero_leakage() -> None:
+    folds_df = pd.read_csv("archive/v1/configs/folds_group099.csv")
     report = audit_fold_split(folds_df, expected_n_splits=5)
     assert report["unique_images"] == 11393
     assert report["num_groups"] == 10801
@@ -119,3 +155,7 @@ def test_thin_eda_notebook_structure() -> None:
     joined = "\n".join("".join(c["source"]) for c in nb["cells"])
     assert "surfaceguard.analysis" in joined
     assert "/kaggle/" not in joined
+    assert "folds_group099" not in joined
+    assert "artifacts/v2/eda_summary.json" in joined
+    assert "configs/v2/folds.csv" in joined
+    assert "configs/v2/cv_manifest.json" in joined

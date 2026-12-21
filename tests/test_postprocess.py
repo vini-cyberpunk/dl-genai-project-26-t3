@@ -86,7 +86,7 @@ def test_halo_trim_and_faint_iceberg_grow() -> None:
 
 
 def test_postprocess_yaml_and_five_pack_consensus() -> None:
-    cfg_path = Path("configs/postprocess_50a.yaml")
+    cfg_path = Path("archive/v1/configs/postprocess_50a.yaml")
     pp_cfg = load_postprocess_config(cfg_path)
     assert pp_cfg.target_mode == "50a"
     assert set(pp_cfg.voters.keys()) == {"v42a", "v43a", "v46a"}

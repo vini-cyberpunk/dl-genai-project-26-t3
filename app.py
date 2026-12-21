@@ -190,7 +190,7 @@ if img_gray is not None:
         ramp_configs = None
         cc_modes = None
         ramp_params = None
-        pp_cfg_path = Path("configs/postprocess_50a.yaml")
+        pp_cfg_path = Path("archive/v1/configs/postprocess_50a.yaml")
         if use_ramp and pp_cfg_path.exists():
             pp_cfg = load_postprocess_config(pp_cfg_path)
             ramp_configs = pp_cfg.voters["v46a"].classes

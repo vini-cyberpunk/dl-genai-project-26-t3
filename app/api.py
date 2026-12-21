@@ -69,7 +69,9 @@ def _load_predictor_from_env() -> SurfaceGuardPredictor | None:
     ramp_configs = None
     cc_modes = None
     ramp_params = None
-    pp_cfg_path = Path(os.environ.get("SURFACEGUARD_POSTPROCESS_CFG", "configs/postprocess_50a.yaml"))
+    pp_cfg_path = Path(
+        os.environ.get("SURFACEGUARD_POSTPROCESS_CFG", "archive/v1/configs/postprocess_50a.yaml")
+    )
     if pp_cfg_path.exists():
         pp_cfg = load_postprocess_config(pp_cfg_path)
         voter = pp_cfg.voters["v46a"]

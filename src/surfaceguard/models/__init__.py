@@ -30,6 +30,7 @@ from surfaceguard.models.unified_boundary_net import (
     SegformerEncoderAdapter,
     UnifiedStripBoundaryNet,
     ViTPatch16FPNAdapter,
+    ViTPatchFPNAdapter,
     build_encoder_adapter,
     compute_boundary_targets,
 )
@@ -53,6 +54,7 @@ __all__ = [
     "UNet",
     "UnifiedStripBoundaryNet",
     "ViTPatch16FPNAdapter",
+    "ViTPatchFPNAdapter",
     "build_encoder_adapter",
     "build_model",
     "compute_boundary_targets",

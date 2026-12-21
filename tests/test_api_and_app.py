@@ -122,7 +122,7 @@ def test_verified_evidence_artifacts_integrity() -> None:
         "defect_d": 1707,
     }
 
-    ledger = json.loads(Path("artifacts/experiments_ledger.json").read_text(encoding="utf-8"))
+    ledger = json.loads(Path("archive/v1/artifacts/experiments_ledger.json").read_text(encoding="utf-8"))
     stages = [entry["stage"] for entry in ledger["progression"]]
     assert stages[0] == "E0"
     assert stages[-1] == "50a / 52b"

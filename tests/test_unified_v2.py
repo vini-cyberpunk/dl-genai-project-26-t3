@@ -36,6 +36,7 @@ def _has_batchnorm(module: nn.Module) -> bool:
         ("convnextv2_tiny", (128, 256)),
         ("pvt_v2_b0", (128, 256)),
         ("vit_tiny_patch16_dinov3_qkvb", (224, 448)),
+        ("eva02_tiny_patch14_224", (224, 448)),
     ],
 )
 def test_unified_strip_boundary_net_shapes_and_gn_decoder(
@@ -155,12 +156,14 @@ def test_decompose_errors_counts_and_v2_yaml_configs() -> None:
     for cfg_file in (
         "configs/v2/convnextv2_large_f0.yaml",
         "configs/v2/dinov3_vitl16_f0.yaml",
+        "configs/v2/eva02_large_f0.yaml",
         "configs/v2/segformer_mitb5_f0.yaml",
     ):
         cfg = load_config(cfg_file)
         assert cfg.model.arch == "unified_strip_boundary_net"
         assert cfg.loss.name == "unified_boundary"
         assert cfg.train.amp_dtype == "float16"
+        assert cfg.data.folds_csv == Path("configs/v2/folds.csv")
 
 
 def test_train_v2_staged_freeze_ema_and_resume_roundtrip(tmp_path: Path) -> None:

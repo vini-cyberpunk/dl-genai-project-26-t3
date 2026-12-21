@@ -1,7 +1,8 @@
-"""Reusable EDA and group-aware fold split audit functions."""
+"""Reusable EDA, near-duplicate grouping, and leak-free fold generation computed purely from raw data."""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,11 @@ from PIL import Image
 
 from surfaceguard.constants import CLASSES, IMAGE_SHAPE
 from surfaceguard.data.dataset import find_image_path
+from surfaceguard.data.folds import (
+    assign_stratified_group_folds,
+    compute_strip_embeddings,
+    group_similar_embeddings,
+)
 from surfaceguard.data.rle import rle_decode
 
 
@@ -153,6 +159,7 @@ def compute_mask_geometry_stats(
         }
 
     return {
+        "image_shape": [image_shape[0], image_shape[1]],
         "images_scanned": len(img_ids),
         "pixel_overlap_between_classes": overlap_pixels,
         "images_with_pixel_overlap": images_with_overlap,
@@ -170,9 +177,10 @@ def compute_intensity_and_edge_stats(
     classes: Sequence[str] = CLASSES,
     near_black_thresh: int = 10,
     near_black_frac: float = 0.30,
+    hist_bins: int = 16,
     max_images: int | None = None,
 ) -> dict[str, Any]:
-    """Compare defect vs. clean pixel intensities and count strips with near-black coil edges."""
+    """Compute intensity histograms, Sobel edge stats, observed geometry, and near-black edge counts."""
     df = _with_has_defect(train_df)
     img_ids = sorted(df["image_id"].astype(str).unique())
     if max_images is not None:
@@ -191,17 +199,30 @@ def compute_intensity_and_edge_stats(
     clean_sum = 0.0
     clean_sq_sum = 0.0
     clean_count = 0
+    defect_edge_sum = 0.0
+    clean_edge_sum = 0.0
     near_black_strips = 0
+    defect_hist = np.zeros(hist_bins, dtype=np.float64)
+    clean_hist = np.zeros(hist_bins, dtype=np.float64)
+    edge_hist_bins = np.linspace(0.0, 256.0, hist_bins + 1)
+    observed_shapes: dict[str, int] = {}
 
     for img_id in img_ids:
         img_path = find_image_path(base_dir, img_id)
         with Image.open(img_path) as im:
             gray = im.convert("L")
+            shape_key = f"{gray.height}x{gray.width}"
+            observed_shapes[shape_key] = observed_shapes.get(shape_key, 0) + 1
             if gray.size != (image_shape[1], image_shape[0]):
                 gray = gray.resize((image_shape[1], image_shape[0]), Image.Resampling.BILINEAR)
-            arr = np.asarray(gray, dtype=np.float64)
+            arr_u8 = np.asarray(gray, dtype=np.uint8)
+        arr = arr_u8.astype(np.float64)
 
-        if float((arr <= near_black_thresh).mean()) >= near_black_frac:
+        gx = cv2.Sobel(arr_u8, cv2.CV_32F, 1, 0, ksize=3)
+        gy = cv2.Sobel(arr_u8, cv2.CV_32F, 0, 1, ksize=3)
+        grad_mag = np.sqrt(gx * gx + gy * gy).astype(np.float64)
+
+        if float((arr_u8 <= near_black_thresh).mean()) >= near_black_frac:
             near_black_strips += 1
 
         rles = by_image.get(img_id, [])
@@ -215,15 +236,21 @@ def compute_intensity_and_edge_stats(
                 defect_sum += float(vals.sum())
                 defect_sq_sum += float((vals * vals).sum())
                 defect_count += int(vals.size)
+                defect_edge_sum += float(grad_mag[fg].sum())
+                defect_hist += np.histogram(vals, bins=edge_hist_bins)[0]
             if bg.any():
                 vals_bg = arr[bg]
                 clean_sum += float(vals_bg.sum())
                 clean_sq_sum += float((vals_bg * vals_bg).sum())
                 clean_count += int(vals_bg.size)
+                clean_edge_sum += float(grad_mag[bg].sum())
+                clean_hist += np.histogram(vals_bg, bins=edge_hist_bins)[0]
         else:
             clean_sum += float(arr.sum())
             clean_sq_sum += float((arr * arr).sum())
             clean_count += int(arr.size)
+            clean_edge_sum += float(grad_mag.sum())
+            clean_hist += np.histogram(arr, bins=edge_hist_bins)[0]
 
     def _mean_std(s: float, sq: float, n: int) -> tuple[float, float]:
         if n <= 0:
@@ -232,14 +259,26 @@ def compute_intensity_and_edge_stats(
         var = max(sq / n - mean * mean, 0.0)
         return round(mean, 2), round(float(np.sqrt(var)), 2)
 
+    def _normalize_hist(counts: np.ndarray) -> list[float]:
+        total = float(counts.sum())
+        if total <= 0.0:
+            return [0.0 for _ in range(int(counts.size))]
+        return [round(float(v / total), 6) for v in counts]
+
     def_mean, def_std = _mean_std(defect_sum, defect_sq_sum, defect_count)
     cln_mean, cln_std = _mean_std(clean_sum, clean_sq_sum, clean_count)
     return {
         "images_scanned": len(img_ids),
+        "observed_image_shapes": observed_shapes,
         "defect_pixel_mean_u8": def_mean,
         "defect_pixel_std_u8": def_std,
         "clean_pixel_mean_u8": cln_mean,
         "clean_pixel_std_u8": cln_std,
+        "defect_sobel_mean": round(defect_edge_sum / max(defect_count, 1), 2),
+        "clean_sobel_mean": round(clean_edge_sum / max(clean_count, 1), 2),
+        "intensity_hist_edges": [round(float(e), 1) for e in edge_hist_bins],
+        "defect_intensity_hist": _normalize_hist(defect_hist),
+        "clean_intensity_hist": _normalize_hist(clean_hist),
         "near_black_threshold_u8": near_black_thresh,
         "near_black_fraction_cutoff": near_black_frac,
         "strips_with_near_black_edges": near_black_strips,
@@ -309,30 +348,99 @@ def audit_fold_split(
 
 def run_eda_and_split_audit(
     train_csv: str | Path,
-    folds_csv: str | Path,
+    folds_csv: str | Path | None = None,
     img_dir: str | Path | None = None,
     sample_sub_csv: str | Path | None = None,
     image_shape: tuple[int, int] = IMAGE_SHAPE,
+    n_splits: int = 5,
+    sim_thresh: float = 0.99,
+    seed: int = 42,
+    thumb_size: tuple[int, int] = (100, 16),
+    out_summary_json: str | Path | None = None,
+    out_folds_csv: str | Path | None = None,
+    out_cv_manifest_json: str | Path | None = None,
     max_images: int | None = None,
 ) -> dict[str, Any]:
-    """Run complete annotation EDA, optional image/mask stats, and fold leakage audit."""
+    """Compute EDA stats from raw data, build or audit group-aware folds, and optionally save v2 artifacts."""
     train_df = pd.read_csv(train_csv, keep_default_na=False)
     sample_sub_df = (
         pd.read_csv(sample_sub_csv, keep_default_na=False)
         if sample_sub_csv is not None and Path(sample_sub_csv).exists()
         else None
     )
-    folds_df = pd.read_csv(folds_csv)
+
+    df_flagged = _with_has_defect(train_df)
+    img_ids = sorted(df_flagged["image_id"].astype(str).unique())
+    if max_images is not None:
+        img_ids = img_ids[:max_images]
+        df_flagged = df_flagged[df_flagged["image_id"].astype(str).isin(img_ids)]
+
+    folds_df: pd.DataFrame | None = None
+    similar_pairs_count: int | None = None
+    if folds_csv is not None and Path(folds_csv).exists():
+        folds_df = pd.read_csv(folds_csv)
+    elif img_dir is not None and Path(img_dir).exists():
+        embeddings = compute_strip_embeddings(img_ids, img_dir=img_dir, thumb_size=thumb_size)
+        unit = embeddings / np.maximum(np.linalg.norm(embeddings, axis=1, keepdims=True), 1e-8)
+        sim = unit @ unit.T
+        np.fill_diagonal(sim, -1.0)
+        similar_pairs_count = int((sim >= sim_thresh).sum() // 2)
+        _, group_ids = group_similar_embeddings(embeddings, sim_thresh=sim_thresh)
+
+        pivot = (
+            df_flagged.assign(image_id=df_flagged["image_id"].astype(str))
+            .pivot(index="image_id", columns="defect_type", values="has_defect")
+            .reindex(index=img_ids, columns=list(CLASSES), fill_value=False)
+        )
+        strat_keys = pivot.astype(int).astype(str).agg("".join, axis=1).tolist()
+        folds = assign_stratified_group_folds(
+            image_ids=img_ids,
+            strat_keys=strat_keys,
+            group_ids=group_ids,
+            n_splits=n_splits,
+            seed=seed,
+        )
+        folds_df = pd.DataFrame({"image_id": img_ids, "group": group_ids, "fold_balanced": folds})
 
     report: dict[str, Any] = {
-        "annotations": summarize_annotations(train_df, sample_sub_df=sample_sub_df),
+        "source_train_csv": str(train_csv),
+        "annotations": summarize_annotations(df_flagged, sample_sub_df=sample_sub_df),
         "mask_geometry": compute_mask_geometry_stats(
-            train_df, image_shape=image_shape, max_images=max_images
+            df_flagged, image_shape=image_shape, max_images=max_images
         ),
-        "fold_audit": audit_fold_split(folds_df, train_df=train_df),
     }
     if img_dir is not None and Path(img_dir).exists():
         report["intensity_and_edges"] = compute_intensity_and_edge_stats(
-            train_df, img_dir=img_dir, image_shape=image_shape, max_images=max_images
+            df_flagged, img_dir=img_dir, image_shape=image_shape, max_images=max_images
         )
+
+    cv_manifest: dict[str, Any] | None = None
+    if folds_df is not None:
+        fold_audit = audit_fold_split(folds_df, train_df=df_flagged, expected_n_splits=n_splits)
+        report["fold_audit"] = fold_audit
+        cv_manifest = {
+            "source_train_csv": str(train_csv),
+            "folds_csv": str(out_folds_csv or folds_csv or ""),
+            "split_method": "StratifiedGroupKFold",
+            "n_splits": n_splits,
+            "seed": seed,
+            "thumbnail_size_wh": list(thumb_size),
+            "cosine_similarity_threshold": sim_thresh,
+            "similar_pairs_grouped": similar_pairs_count,
+            **fold_audit,
+        }
+
+    if out_folds_csv is not None and folds_df is not None:
+        folds_out = Path(out_folds_csv)
+        folds_out.parent.mkdir(parents=True, exist_ok=True)
+        folds_df.to_csv(folds_out, index=False)
+    if out_cv_manifest_json is not None and cv_manifest is not None:
+        manifest_out = Path(out_cv_manifest_json)
+        manifest_out.parent.mkdir(parents=True, exist_ok=True)
+        manifest_out.write_text(json.dumps(cv_manifest, indent=2) + "\n", encoding="utf-8")
+    if out_summary_json is not None:
+        summary_out = Path(out_summary_json)
+        summary_out.parent.mkdir(parents=True, exist_ok=True)
+        summary_out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+
     return report
