@@ -1,6 +1,11 @@
 """Data loading, RLE codecs, and group-aware coil deduplication utilities."""
 
-from surfaceguard.data.dataset import SurfaceDataset, build_rle_lookup, create_dataloader, find_image_path
+from surfaceguard.data.dataset import (
+    SurfaceDataset,
+    build_rle_lookup,
+    create_dataloader,
+    find_image_path,
+)
 from surfaceguard.data.folds import (
     assign_stratified_group_folds,
     build_group_aware_folds,
