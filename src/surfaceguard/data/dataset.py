@@ -92,12 +92,45 @@ def apply_jpeg_compression(
     return np.asarray(decoded, dtype=np.float32) / 255.0
 
 
+def _band_has_foreground(fg_mask: np.ndarray, side: str, band: int) -> bool:
+    h, w = fg_mask.shape
+    if side == "top":
+        return bool(fg_mask[:band, :].any())
+    if side == "bottom":
+        return bool(fg_mask[h - band :, :].any())
+    if side == "left":
+        return bool(fg_mask[:, :band].any())
+    return bool(fg_mask[:, w - band :].any())
+
+
+def _darken_band(out: np.ndarray, side: str, band: int, factor: float) -> None:
+    h, w = out.shape
+    if side == "top":
+        out[:band, :] *= factor
+    elif side == "bottom":
+        out[h - band :, :] *= factor
+    elif side == "left":
+        out[:, :band] *= factor
+    else:
+        out[:, w - band :] *= factor
+
+
 def apply_dark_border_jitter(
     img: np.ndarray,
     rng: np.random.Generator,
     max_frac: float = 0.06,
+    mask: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Darken mild random bands (0 to max_frac) along top, bottom, or side edges."""
+    """Darken mild random bands (0 to max_frac) along edges containing no defect mask pixels."""
+    fg_mask: np.ndarray | None = None
+    if mask is not None:
+        if mask.ndim == 3:
+            fg_mask = mask.any(axis=0)
+        elif mask.ndim == 2:
+            fg_mask = mask > 0
+        else:
+            raise ValueError(f"Expected 2D or 3D mask, got shape {mask.shape}")
+
     out = img.copy()
     h, w = out.shape
     applied = False
@@ -109,30 +142,29 @@ def apply_dark_border_jitter(
         band = int(round(dim * frac))
         if band <= 0:
             continue
+        if fg_mask is not None and _band_has_foreground(fg_mask, side, band):
+            continue
         factor = float(rng.uniform(0.0, 0.25))
-        if side == "top":
-            out[:band, :] *= factor
-        elif side == "bottom":
-            out[h - band :, :] *= factor
-        elif side == "left":
-            out[:, :band] *= factor
-        else:
-            out[:, w - band :] *= factor
+        _darken_band(out, side, band, factor)
         applied = True
+
     if not applied:
-        # Ensure at least a subtle single-edge darkening occurs when explicitly invoked.
-        side = str(rng.choice(["top", "bottom", "left", "right"]))
-        dim = h if side in {"top", "bottom"} else w
-        band = max(1, int(round(dim * float(rng.uniform(0.01, max_frac)))))
+        # Pick randomly among sides whose outer max_frac band is completely defect-free.
+        eligible: list[tuple[str, int]] = []
+        for side in ("top", "bottom", "left", "right"):
+            dim = h if side in {"top", "bottom"} else w
+            max_band = max(1, int(round(dim * max_frac)))
+            if fg_mask is None or not _band_has_foreground(fg_mask, side, max_band):
+                eligible.append((side, max_band))
+        if not eligible:
+            return np.asarray(np.clip(img.copy(), 0.0, 1.0), dtype=np.float32)
+        pick_idx = int(rng.integers(0, len(eligible)))
+        side, max_band = eligible[pick_idx]
+        min_band = min(max_band, max(1, int(round((h if side in {"top", "bottom"} else w) * 0.01))))
+        band = int(rng.integers(min_band, max_band + 1))
         factor = float(rng.uniform(0.0, 0.25))
-        if side == "top":
-            out[:band, :] *= factor
-        elif side == "bottom":
-            out[h - band :, :] *= factor
-        elif side == "left":
-            out[:, :band] *= factor
-        else:
-            out[:, w - band :] *= factor
+        _darken_band(out, side, band, factor)
+
     return np.asarray(np.clip(out, 0.0, 1.0), dtype=np.float32)
 
 
@@ -185,7 +217,7 @@ class SurfaceDataset(Dataset[tuple[torch.Tensor, torch.Tensor]]):
         if float(self._rng.random()) < 0.35:
             img = apply_jpeg_compression(img, self._rng, quality_range=(70, 98))
         if float(self._rng.random()) < 0.40:
-            img = apply_dark_border_jitter(img, self._rng, max_frac=0.06)
+            img = apply_dark_border_jitter(img, self._rng, max_frac=0.06, mask=mask)
 
         return np.ascontiguousarray(img), np.ascontiguousarray(mask)
 

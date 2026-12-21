@@ -246,41 +246,47 @@ def test_train_v2_staged_freeze_ema_and_resume_roundtrip(tmp_path: Path) -> None
 
 
 def test_v2_stability_and_runtime_config_values() -> None:
-    from scripts.train_ddp import build_parser
+    from scripts.train_ddp import _apply_rare_class_oversampling, build_parser
 
-    for cfg_file in (
+    expected_epochs = {
+        "configs/v2/convnextv2_large_f0.yaml": (12, 4, 2, "last4"),
+        "configs/v2/dinov3_convnext_large_f0.yaml": (15, 4, 2, "last4"),
+        "configs/v2/dinov3_vitl16_f0.yaml": (11, 2, 4, "spaced"),
+        "configs/v2/eva02_large_f0.yaml": (9, 2, 4, "spaced"),
+    }
+    for cfg_file, (ep, bs, accum, vit_mode) in expected_epochs.items():
+        cfg = load_config(cfg_file)
+        assert cfg.train.epochs == ep
+        assert cfg.train.freeze_backbone_epochs == 2
+        assert cfg.train.batch_size == bs
+        assert cfg.train.grad_accum_steps == accum
+        assert cfg.train.batch_size * cfg.train.grad_accum_steps * 2 == 16
+        assert cfg.train.save_last_ckpt_every == 3
+        assert cfg.train.rare_oversample_a == 2
+        assert cfg.train.rare_oversample_b == 4
+        assert cfg.train.max_runtime_minutes == pytest.approx(650.0)
+        assert cfg.model.head_mode == "softmax5"
+        assert cfg.model.use_multiscale_presence is True
+        assert cfg.model.use_highres_stem is False
+        assert cfg.model.use_input_norm is False
+        assert cfg.model.vit_layer_mode == vit_mode
+        assert cfg.loss.pos_weight == (5.0, 10.0, 1.0, 1.5)
+        assert cfg.loss.dice_class_weights == (2.5, 4.0, 1.0, 1.3)
+        assert cfg.loss.bce_weight == pytest.approx(0.40)
+        assert cfg.loss.dice_weight == pytest.approx(0.45)
+        assert cfg.loss.boundary_weight == pytest.approx(0.20)
+        assert cfg.loss.presence_weight == pytest.approx(0.15)
+
+    for cn_cfg in (
         "configs/v2/convnextv2_large_f0.yaml",
         "configs/v2/dinov3_convnext_large_f0.yaml",
     ):
-        cfg = load_config(cfg_file)
+        cfg = load_config(cn_cfg)
         assert cfg.train.lr == pytest.approx(8.0e-5)
         assert cfg.train.layer_decay == pytest.approx(0.75)
         assert cfg.train.grad_clip_norm == pytest.approx(0.5)
-        assert cfg.train.epochs == 14
-        assert cfg.train.batch_size == 4
-        assert cfg.train.grad_accum_steps == 2
-        assert cfg.train.batch_size * cfg.train.grad_accum_steps * 2 == 16
-        assert cfg.train.max_runtime_minutes == pytest.approx(650.0)
-        assert cfg.model.use_highres_stem is False
-        assert cfg.model.use_multiscale_presence is False
-        assert cfg.model.use_input_norm is False
-        assert cfg.model.vit_layer_mode == "last4"
-        assert cfg.model.head_mode == "sigmoid4"
 
-    dinov3_vit = load_config("configs/v2/dinov3_vitl16_f0.yaml")
     eva02 = load_config("configs/v2/eva02_large_f0.yaml")
-    assert dinov3_vit.train.epochs == 13
-    assert eva02.train.epochs == 11
-    for cfg in (dinov3_vit, eva02):
-        assert cfg.train.batch_size == 2
-        assert cfg.train.grad_accum_steps == 4
-        assert cfg.train.batch_size * cfg.train.grad_accum_steps * 2 == 16
-        assert cfg.train.max_runtime_minutes == pytest.approx(650.0)
-        assert cfg.model.use_highres_stem is False
-        assert cfg.model.use_multiscale_presence is False
-        assert cfg.model.use_input_norm is False
-        assert cfg.model.vit_layer_mode == "last4"
-        assert cfg.model.head_mode == "sigmoid4"
     assert eva02.data.train_csv == Path("data/train.csv")
     assert eva02.data.train_images_dir == Path("data/train")
 
@@ -290,6 +296,12 @@ def test_v2_stability_and_runtime_config_values() -> None:
             "configs/v2/convnextv2_large_f0.yaml",
             "--max-runtime-minutes",
             "12.5",
+            "--save-last-ckpt-every",
+            "2",
+            "--rare-oversample-a",
+            "3",
+            "--rare-oversample-b",
+            "5",
             "--train-subset-frac",
             "0.25",
             "--freeze-backbone-epochs",
@@ -300,11 +312,48 @@ def test_v2_stability_and_runtime_config_values() -> None:
         ]
     )
     assert parsed.max_runtime_minutes == pytest.approx(12.5)
+    assert parsed.save_last_ckpt_every == 2
+    assert parsed.rare_oversample_a == 3
+    assert parsed.rare_oversample_b == 5
     assert parsed.train_subset_frac == pytest.approx(0.25)
     assert parsed.freeze_backbone_epochs == 1
     assert parsed.use_highres_stem is False
     assert parsed.use_input_norm is False
     assert parsed.use_multiscale_presence is False
+
+    # Verify rare-class oversampling repeats defect_b x4, remaining defect_a x2, and leaves others x1.
+    import pandas as pd
+
+    df = pd.DataFrame(
+        [
+            {"image_id": "img_clean", "defect_type": "defect_a", "mask_rle": ""},
+            {"image_id": "img_a", "defect_type": "defect_a", "mask_rle": "1 2"},
+            {"image_id": "img_b", "defect_type": "defect_b", "mask_rle": "1 2"},
+            {"image_id": "img_ab", "defect_type": "defect_a", "mask_rle": "1 2"},
+            {"image_id": "img_ab", "defect_type": "defect_b", "mask_rle": "1 2"},
+            {"image_id": "img_c", "defect_type": "defect_c", "mask_rle": "1 2"},
+        ]
+    )
+    oversampled = _apply_rare_class_oversampling(
+        ["img_clean", "img_a", "img_b", "img_ab", "img_c"],
+        df,
+        repeat_a=2,
+        repeat_b=4,
+    )
+    assert oversampled == [
+        "img_clean",
+        "img_a",
+        "img_a",
+        "img_b",
+        "img_b",
+        "img_b",
+        "img_b",
+        "img_ab",
+        "img_ab",
+        "img_ab",
+        "img_ab",
+        "img_c",
+    ]
 
 
 @pytest.mark.parametrize("enabled", [True, False])
@@ -658,3 +707,54 @@ def test_cli_parsers_new_ofat_flags_and_error_analysis() -> None:
     }
     assert report["presence_head"]["available"] is True
     assert len(report["threshold_sweep"]) == 3
+
+
+def test_save_last_ckpt_every_interval_and_final_epoch(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import surfaceguard.training.trainer_v2 as trainer_v2_mod
+
+    saved_last_epochs: list[int] = []
+    real_save = trainer_v2_mod.atomic_torch_save
+
+    def _recording_save(payload: dict[str, object], path: str | Path) -> Path:
+        p = Path(path)
+        if p.name == "last_ckpt.pt":
+            saved_last_epochs.append(int(payload["epoch"]))  # type: ignore[arg-type]
+        return real_save(payload, p)
+
+    monkeypatch.setattr(trainer_v2_mod, "atomic_torch_save", _recording_save)
+
+    x = torch.rand(2, 1, 64, 128)
+    y = torch.zeros(2, 4, 64, 128)
+    y[0, 0, 12:28, 20:60] = 1.0
+    loader = DataLoader(TensorDataset(x, y), batch_size=2, shuffle=False)
+    model = UnifiedStripBoundaryNet(
+        backbone_name="convnextv2_tiny",
+        pretrained=False,
+        decoder_channels=(32, 24, 16, 16),
+    )
+    cfg = load_config(
+        overrides={
+            "model": {"arch": "unified_strip_boundary_net", "backbone": "convnextv2_tiny"},
+            "loss": {"name": "unified_boundary"},
+            "train": {
+                "epochs": 4,
+                "batch_size": 2,
+                "save_last_ckpt_every": 3,
+                "max_runtime_minutes": None,
+                "use_amp": False,
+                "infer_size": [64, 128],
+                "output_dir": str(tmp_path / "ckpt_cadence"),
+                "resume": False,
+            },
+            "inference": {
+                "device": "cpu",
+                "infer_size": [64, 128],
+                "min_area": {"defect_a": 5, "defect_b": 5, "defect_c": 5, "defect_d": 5},
+            },
+        }
+    )
+    train_v2(cfg, train_loader=loader, val_loader=loader, model=model)
+    assert saved_last_epochs == [3, 4]

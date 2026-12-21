@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import os
 import sys
@@ -43,6 +44,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--output-dir", type=str, default=None)
     parser.add_argument("--resume", action="store_true", default=None)
     parser.add_argument("--max-runtime-minutes", type=float, default=None)
+    parser.add_argument("--save-last-ckpt-every", type=int, default=None)
+    parser.add_argument("--rare-oversample-a", type=int, default=None)
+    parser.add_argument("--rare-oversample-b", type=int, default=None)
     parser.add_argument("--train-subset-frac", type=float, default=None)
     parser.add_argument("--freeze-backbone-epochs", type=int, default=None)
     parser.add_argument("--use-highres-stem", dest="use_highres_stem", action="store_true", default=None)
@@ -125,12 +129,44 @@ def _stratified_subset_ids(
     return [train_ids[int(i)] for i in sorted(perm)]
 
 
+def _apply_rare_class_oversampling(
+    train_ids: list[str],
+    train_df: pd.DataFrame,
+    repeat_a: int,
+    repeat_b: int,
+) -> list[str]:
+    if repeat_a < 1 or repeat_b < 1:
+        raise ValueError(
+            f"rare oversample factors must be >= 1, got repeat_a={repeat_a}, repeat_b={repeat_b}"
+        )
+    if repeat_a == 1 and repeat_b == 1:
+        return list(train_ids)
+
+    df = train_df.assign(
+        image_id=train_df["image_id"].astype(str),
+        has_defect=train_df["mask_rle"].fillna("").astype(str).str.strip() != "",
+    )
+    b_ids = set(df.loc[(df["defect_type"] == "defect_b") & df["has_defect"], "image_id"].tolist())
+    a_ids = set(df.loc[(df["defect_type"] == "defect_a") & df["has_defect"], "image_id"].tolist())
+
+    oversampled: list[str] = []
+    for img_id in train_ids:
+        key = str(img_id)
+        if key in b_ids:
+            oversampled.extend([key] * repeat_b)
+        elif key in a_ids:
+            oversampled.extend([key] * repeat_a)
+        else:
+            oversampled.append(key)
+    return oversampled
+
+
 def _init_distributed() -> tuple[bool, int, int, torch.device]:
     world_size = int(os.environ.get("WORLD_SIZE", "1"))
     local_rank = int(os.environ.get("LOCAL_RANK", "0"))
     if world_size > 1:
         backend = "nccl" if torch.cuda.is_available() else "gloo"
-        dist.init_process_group(backend=backend)
+        dist.init_process_group(backend=backend, timeout=datetime.timedelta(minutes=30))
         if torch.cuda.is_available():
             torch.cuda.set_device(local_rank)
             return True, local_rank, world_size, torch.device(f"cuda:{local_rank}")
@@ -165,6 +201,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         overrides["train"]["resume"] = args.resume
     if args.max_runtime_minutes is not None:
         overrides["train"]["max_runtime_minutes"] = args.max_runtime_minutes
+    if args.save_last_ckpt_every is not None:
+        overrides["train"]["save_last_ckpt_every"] = args.save_last_ckpt_every
+    if args.rare_oversample_a is not None:
+        overrides["train"]["rare_oversample_a"] = args.rare_oversample_a
+    if args.rare_oversample_b is not None:
+        overrides["train"]["rare_oversample_b"] = args.rare_oversample_b
     if args.freeze_backbone_epochs is not None:
         overrides["train"]["freeze_backbone_epochs"] = args.freeze_backbone_epochs
     if args.use_highres_stem is not None:
@@ -207,6 +249,18 @@ def main(argv: Sequence[str] | None = None) -> int:
                     f"[Subset] Using stratified fraction {args.train_subset_frac:.3f}: "
                     f"{len(train_ids)} train images"
                 )
+        orig_train_count = len(train_ids)
+        train_ids = _apply_rare_class_oversampling(
+            train_ids=train_ids,
+            train_df=train_df,
+            repeat_a=cfg.train.rare_oversample_a,
+            repeat_b=cfg.train.rare_oversample_b,
+        )
+        if local_rank == 0 and len(train_ids) != orig_train_count:
+            print(
+                f"[Oversample] train_ids {orig_train_count} -> {len(train_ids)} "
+                f"(defect_a x{cfg.train.rare_oversample_a}, defect_b x{cfg.train.rare_oversample_b})"
+            )
         rle_map = build_rle_lookup(train_df)
 
         shape = (cfg.data.image_height, cfg.data.image_width)

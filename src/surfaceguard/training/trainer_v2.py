@@ -461,8 +461,31 @@ def train_v2(
         else None
     )
     epoch_durations: list[float] = []
+    last_saved_epoch: int | None = int(resumed_state["epoch"]) if resumed_state is not None else None
     stopped_early = False
     stop_reason: str | None = None
+
+    def _save_last_ckpt(epoch_val: int) -> None:
+        atomic_torch_save(
+            {
+                "model": _unwrap_model(active_model).state_dict(),
+                "ema": ema.state_dict() if ema is not None else None,
+                "optimizer": optimizer.state_dict(),
+                "scheduler": scheduler.state_dict(),
+                "scaler": scaler.state_dict() if scaler.is_enabled() else None,
+                "epoch": epoch_val,
+                "best_score": best_score,
+                "history": history,
+                "arch": cfg.model.arch,
+                "backbone": cfg.model.backbone,
+                "use_highres_stem": cfg.model.use_highres_stem,
+                "use_multiscale_presence": cfg.model.use_multiscale_presence,
+                "use_input_norm": cfg.model.use_input_norm,
+                "vit_layer_mode": cfg.model.vit_layer_mode,
+                "head_mode": cfg.model.head_mode,
+            },
+            last_ckpt_path,
+        )
 
     for epoch in range(start_epoch, cfg.train.epochs + 1):
         if max_runtime_sec is not None:
@@ -478,6 +501,10 @@ def train_v2(
                         f"> max_runtime={max_runtime_sec / 60.0:.2f}m"
                     )
             if _broadcast_stop_flag(should_stop, dev):
+                if rank == 0 and history and last_saved_epoch != int(history[-1]["epoch"]):
+                    last_ep = int(history[-1]["epoch"])
+                    _save_last_ckpt(last_ep)
+                    last_saved_epoch = last_ep
                 stopped_early = True
                 stop_reason = "max_runtime_minutes"
                 break
@@ -564,26 +591,9 @@ def train_v2(
                     best_ckpt_path,
                 )
 
-            atomic_torch_save(
-                {
-                    "model": _unwrap_model(active_model).state_dict(),
-                    "ema": ema.state_dict() if ema is not None else None,
-                    "optimizer": optimizer.state_dict(),
-                    "scheduler": scheduler.state_dict(),
-                    "scaler": scaler.state_dict() if scaler.is_enabled() else None,
-                    "epoch": epoch,
-                    "best_score": best_score,
-                    "history": history,
-                    "arch": cfg.model.arch,
-                    "backbone": cfg.model.backbone,
-                    "use_highres_stem": cfg.model.use_highres_stem,
-                    "use_multiscale_presence": cfg.model.use_multiscale_presence,
-                    "use_input_norm": cfg.model.use_input_norm,
-                    "vit_layer_mode": cfg.model.vit_layer_mode,
-                    "head_mode": cfg.model.head_mode,
-                },
-                last_ckpt_path,
-            )
+            if (epoch % cfg.train.save_last_ckpt_every == 0) or (epoch == cfg.train.epochs):
+                _save_last_ckpt(epoch)
+                last_saved_epoch = epoch
         epoch_durations.append(time.monotonic() - epoch_start)
 
     summary: dict[str, Any] = {

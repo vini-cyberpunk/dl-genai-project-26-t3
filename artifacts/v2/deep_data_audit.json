@@ -1,0 +1,187 @@
+{
+  "num_images": 11393,
+  "multi_defect_images": 1198,
+  "multi_defect_within_2px_boundary": 23,
+  "per_class": {
+    "defect_a": {
+      "img_count": 1081,
+      "img_prevalence_pct": 9.488,
+      "pixel_prevalence_pct": 0.06938,
+      "inv_sqrt_pixel_weight": 37.97,
+      "img_area_min_p1_p5_p50": [
+        40,
+        69,
+        128,
+        472
+      ],
+      "comp_w_p50_p95": [
+        13.0,
+        27.0
+      ],
+      "comp_h_p50_p95": [
+        24.0,
+        98.0
+      ],
+      "comp_aspect_w_over_h_p25_p50_p75": [
+        0.4,
+        0.58,
+        0.76
+      ],
+      "tiny_le5px_comp_pct": 0.09,
+      "y_centroid_mean_std": [
+        0.496,
+        0.198
+      ],
+      "x_centroid_mean_std": [
+        0.505,
+        0.271
+      ],
+      "px_on_near_black_pct": 0.474,
+      "px_in_6pct_edge_band_pct": 9.08,
+      "masks_gt50pct_in_6pct_edge": 50,
+      "mean_intensity_defect_vs_steel": [
+        95.3,
+        97.3
+      ],
+      "mean_sobel_defect_vs_steel": [
+        85.7,
+        48.5
+      ]
+    },
+    "defect_b": {
+      "img_count": 313,
+      "img_prevalence_pct": 2.747,
+      "pixel_prevalence_pct": 0.01849,
+      "inv_sqrt_pixel_weight": 73.54,
+      "img_area_min_p1_p5_p50": [
+        93,
+        123,
+        207,
+        620
+      ],
+      "comp_w_p50_p95": [
+        10.0,
+        19.0
+      ],
+      "comp_h_p50_p95": [
+        84.0,
+        128.0
+      ],
+      "comp_aspect_w_over_h_p25_p50_p75": [
+        0.1,
+        0.13,
+        0.18
+      ],
+      "tiny_le5px_comp_pct": 0.0,
+      "y_centroid_mean_std": [
+        0.502,
+        0.14
+      ],
+      "x_centroid_mean_std": [
+        0.514,
+        0.284
+      ],
+      "px_on_near_black_pct": 1.421,
+      "px_in_6pct_edge_band_pct": 11.19,
+      "masks_gt50pct_in_6pct_edge": 16,
+      "mean_intensity_defect_vs_steel": [
+        93.9,
+        95.3
+      ],
+      "mean_sobel_defect_vs_steel": [
+        76.6,
+        57.2
+      ]
+    },
+    "defect_c": {
+      "img_count": 4100,
+      "img_prevalence_pct": 35.987,
+      "pixel_prevalence_pct": 1.95324,
+      "inv_sqrt_pixel_weight": 7.16,
+      "img_area_min_p1_p5_p50": [
+        32,
+        158,
+        378,
+        2313
+      ],
+      "comp_w_p50_p95": [
+        18.0,
+        215.0
+      ],
+      "comp_h_p50_p95": [
+        87.0,
+        128.0
+      ],
+      "comp_aspect_w_over_h_p25_p50_p75": [
+        0.12,
+        0.3,
+        1.0
+      ],
+      "tiny_le5px_comp_pct": 1.11,
+      "y_centroid_mean_std": [
+        0.499,
+        0.136
+      ],
+      "x_centroid_mean_std": [
+        0.509,
+        0.232
+      ],
+      "px_on_near_black_pct": 0.67,
+      "px_in_6pct_edge_band_pct": 13.47,
+      "masks_gt50pct_in_6pct_edge": 219,
+      "mean_intensity_defect_vs_steel": [
+        105.9,
+        101.0
+      ],
+      "mean_sobel_defect_vs_steel": [
+        97.1,
+        44.4
+      ]
+    },
+    "defect_d": {
+      "img_count": 1707,
+      "img_prevalence_pct": 14.983,
+      "pixel_prevalence_pct": 1.04621,
+      "inv_sqrt_pixel_weight": 9.78,
+      "img_area_min_p1_p5_p50": [
+        70,
+        311,
+        791,
+        5143
+      ],
+      "comp_w_p50_p95": [
+        74.0,
+        262.0
+      ],
+      "comp_h_p50_p95": [
+        57.0,
+        125.0
+      ],
+      "comp_aspect_w_over_h_p25_p50_p75": [
+        0.92,
+        1.32,
+        2.07
+      ],
+      "tiny_le5px_comp_pct": 8.37,
+      "y_centroid_mean_std": [
+        0.503,
+        0.152
+      ],
+      "x_centroid_mean_std": [
+        0.5,
+        0.242
+      ],
+      "px_on_near_black_pct": 3.913,
+      "px_in_6pct_edge_band_pct": 7.56,
+      "masks_gt50pct_in_6pct_edge": 55,
+      "mean_intensity_defect_vs_steel": [
+        92.0,
+        98.7
+      ],
+      "mean_sobel_defect_vs_steel": [
+        90.0,
+        55.5
+      ]
+    }
+  }
+}

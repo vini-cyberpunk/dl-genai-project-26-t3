@@ -19,12 +19,17 @@ model:
   decoder_channels: [256, 128, 64, 32]
   drop_path_rate: 0.2
   grad_checkpointing: true
+  head_mode: "softmax5"
+  use_multiscale_presence: true
+  use_highres_stem: false
+  use_input_norm: false
 
 loss:
   name: "unified_boundary"
-  pos_weight: [2.0, 4.0, 1.0, 1.0]
-  bce_weight: 0.50
-  dice_weight: 0.35
+  pos_weight: [5.0, 10.0, 1.0, 1.5]
+  dice_class_weights: [2.5, 4.0, 1.0, 1.3]
+  bce_weight: 0.40
+  dice_weight: 0.45
   empty_hinge_weight: 0.0
   seg_region_loss: "present_dice"
   boundary_weight: 0.20
@@ -33,7 +38,7 @@ loss:
 
 train:
   fold: 0
-  epochs: 14
+  epochs: 15
   batch_size: 4
   grad_accum_steps: 2
   num_workers: 4
@@ -46,6 +51,9 @@ train:
   use_amp: true
   grad_clip_norm: 0.5
   augment: true
+  save_last_ckpt_every: 3
+  rare_oversample_a: 2
+  rare_oversample_b: 4
   max_runtime_minutes: 650.0
   resume: true
   infer_size: [224, 1344]

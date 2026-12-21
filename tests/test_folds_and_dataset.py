@@ -198,3 +198,29 @@ def test_seed_worker_produces_distinct_rng_sequences(monkeypatch: pytest.MonkeyP
     seq_b = ds_b._rng.random(5)
 
     assert not np.allclose(seq_a, seq_b)
+
+
+def test_apply_dark_border_jitter_respects_defect_mask() -> None:
+    img = np.full((H, W), 0.8, dtype=np.float32)
+
+    # All 4 outer edges contain defect pixels -> image must remain completely unchanged.
+    all_edges_mask = np.zeros((4, H, W), dtype=np.float32)
+    all_edges_mask[0, 1, 20] = 1.0  # top
+    all_edges_mask[1, H - 2, 20] = 1.0  # bottom
+    all_edges_mask[2, H // 2, 2] = 1.0  # left
+    all_edges_mask[3, H // 2, W - 3] = 1.0  # right
+    unchanged = apply_dark_border_jitter(img, np.random.default_rng(10), max_frac=0.06, mask=all_edges_mask)
+    assert np.array_equal(unchanged, img)
+
+    # Only top/bottom/right contain defects -> left clean edge may darken, defect edges stay untouched.
+    three_edges_mask = np.zeros((H, W), dtype=np.float32)
+    three_edges_mask[1, 20] = 1.0  # top
+    three_edges_mask[H - 2, 20] = 1.0  # bottom
+    three_edges_mask[H // 2, W - 3] = 1.0  # right
+    left_only = apply_dark_border_jitter(img, np.random.default_rng(11), max_frac=0.06, mask=three_edges_mask)
+    max_tb = max(1, int(round(H * 0.06)))
+    max_lr = max(1, int(round(W * 0.06)))
+    assert np.allclose(left_only[:max_tb, max_lr:], 0.8)
+    assert np.allclose(left_only[H - max_tb :, max_lr:], 0.8)
+    assert np.allclose(left_only[:, W - max_lr :], 0.8)
+    assert float(left_only[:, :max_lr].min()) < 0.3

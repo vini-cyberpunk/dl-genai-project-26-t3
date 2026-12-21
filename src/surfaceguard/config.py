@@ -113,6 +113,9 @@ class TrainConfig(BaseModel):
     grad_clip_norm: float | None = 1.0
     augment: bool = True
     max_runtime_minutes: float | None = Field(default=650.0, gt=0.0)
+    save_last_ckpt_every: int = Field(default=3, ge=1)
+    rare_oversample_a: int = Field(default=2, ge=1)
+    rare_oversample_b: int = Field(default=4, ge=1)
     output_dir: Path = Path("./outputs")
 
 
