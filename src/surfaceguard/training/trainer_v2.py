@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import time
 from pathlib import Path
 from typing import Any, cast
 
@@ -30,6 +32,32 @@ from surfaceguard.training.optim import (
     set_backbone_trainable,
 )
 from surfaceguard.training.trainer import resolve_device, seed_everything
+
+logger = logging.getLogger(__name__)
+
+
+def _to_float32_outputs(
+    outputs: torch.Tensor | dict[str, torch.Tensor],
+) -> torch.Tensor | dict[str, torch.Tensor]:
+    if isinstance(outputs, dict):
+        return {k: v.float() for k, v in outputs.items()}
+    return outputs.float()
+
+
+def _all_ranks_true(flag: bool, device: torch.device) -> bool:
+    if not _is_dist():
+        return flag
+    flag_t = torch.tensor(1 if flag else 0, device=device, dtype=torch.int32)
+    dist.all_reduce(flag_t, op=dist.ReduceOp.MIN)
+    return int(flag_t.item()) == 1
+
+
+def _broadcast_stop_flag(should_stop: bool, device: torch.device) -> bool:
+    if not _is_dist():
+        return should_stop
+    flag_t = torch.tensor(1 if should_stop else 0, device=device, dtype=torch.int32)
+    dist.broadcast(flag_t, src=0)
+    return int(flag_t.item()) == 1
 
 
 def _is_dist() -> bool:
@@ -112,6 +140,8 @@ def train_one_epoch_v2(
     optimizer.zero_grad(set_to_none=True)
     total_loss = 0.0
     n_batches = 0
+    skipped_batches = 0
+    has_valid_grad = False
     num_loader_batches = max(len(loader), 1)
 
     for step_idx, (x, y) in enumerate(loader, start=1):
@@ -120,32 +150,57 @@ def train_one_epoch_v2(
 
         with torch.amp.autocast(device_type=device.type, dtype=amp_dtype, enabled=amp_enabled):
             outputs, _ = _forward_model(model, x_dev, infer_size=infer_size, return_aux=use_aux)
-            loss = cast(torch.Tensor, criterion(outputs, y_dev))
+
+        # Compute loss strictly in float32 outside fp16 autocast to avoid overflow/NaN.
+        with torch.amp.autocast(device_type=device.type, enabled=False):
+            outputs_f32 = _to_float32_outputs(outputs)
+            loss = cast(torch.Tensor, criterion(outputs_f32, y_dev.float()))
             scaled_loss = loss / float(accum)
+
+        is_finite = _all_ranks_true(bool(torch.isfinite(loss).item()), device)
+        if not is_finite:
+            optimizer.zero_grad(set_to_none=True)
+            has_valid_grad = False
+            skipped_batches += 1
+            if _rank() == 0:
+                logger.warning(
+                    "Non-finite loss detected at step %d/%d; zeroed gradients and skipped update.",
+                    step_idx,
+                    num_loader_batches,
+                )
+            continue
 
         if use_scaler and scaler is not None:
             scaler.scale(scaled_loss).backward()
         else:
             scaled_loss.backward()
+        has_valid_grad = True
 
         is_step = (step_idx % accum == 0) or (step_idx == num_loader_batches)
-        if is_step:
+        if is_step and has_valid_grad:
             if use_scaler and scaler is not None:
+                prev_scale = scaler.get_scale()
                 if grad_clip_norm is not None:
                     scaler.unscale_(optimizer)
                     torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip_norm)
                 scaler.step(optimizer)
                 scaler.update()
+                stepped = scaler.get_scale() >= prev_scale
             else:
                 if grad_clip_norm is not None:
                     torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip_norm)
                 optimizer.step()
+                stepped = True
             optimizer.zero_grad(set_to_none=True)
-            if ema is not None:
+            has_valid_grad = False
+            if stepped and ema is not None:
                 ema.update(model)
 
         total_loss += float(loss.item())
         n_batches += 1
+
+    if skipped_batches > 0 and _rank() == 0:
+        logger.warning("Skipped %d non-finite loss batch(es) during epoch.", skipped_batches)
 
     mean_loss = total_loss / max(n_batches, 1)
     if _is_dist():
@@ -200,10 +255,12 @@ def evaluate_v2(
                     t_v = torch.flip(t_v, dims=[2, 3])
                 preds_tta.append(t_v)
             logits = torch.stack(preds_tta, dim=0).mean(dim=0)
-            loss = cast(torch.Tensor, criterion(logits, y_dev))
+            with torch.amp.autocast(device_type=device.type, enabled=False):
+                loss = cast(torch.Tensor, criterion(logits.float(), y_dev.float()))
         else:
             outputs, _ = _forward_model(model, x_dev, infer_size=infer_size, return_aux=use_aux)
-            loss = cast(torch.Tensor, criterion(outputs, y_dev))
+            with torch.amp.autocast(device_type=device.type, enabled=False):
+                loss = cast(torch.Tensor, criterion(_to_float32_outputs(outputs), y_dev.float()))
             logits = (
                 outputs["seg_logits"]
                 if isinstance(outputs, dict)
@@ -385,7 +442,35 @@ def train_v2(
             optimizer.load_state_dict(resumed_state["optimizer"])
             scheduler.load_state_dict(resumed_state["scheduler"])
 
+    run_start = time.monotonic()
+    max_runtime_sec = (
+        cfg.train.max_runtime_minutes * 60.0
+        if cfg.train.max_runtime_minutes is not None
+        else None
+    )
+    epoch_durations: list[float] = []
+    stopped_early = False
+    stop_reason: str | None = None
+
     for epoch in range(start_epoch, cfg.train.epochs + 1):
+        if max_runtime_sec is not None:
+            should_stop = False
+            if rank == 0:
+                elapsed_sec = time.monotonic() - run_start
+                est_next_sec = max(epoch_durations) if epoch_durations else 0.0
+                if elapsed_sec + est_next_sec > max_runtime_sec:
+                    should_stop = True
+                    print(
+                        f"[RuntimeGuard] Stopping cleanly before epoch {epoch:02d}/{cfg.train.epochs:02d}: "
+                        f"elapsed={elapsed_sec / 60.0:.2f}m + est_epoch={est_next_sec / 60.0:.2f}m "
+                        f"> max_runtime={max_runtime_sec / 60.0:.2f}m"
+                    )
+            if _broadcast_stop_flag(should_stop, dev):
+                stopped_early = True
+                stop_reason = "max_runtime_minutes"
+                break
+
+        epoch_start = time.monotonic()
         if epoch == freeze_epochs + 1 and freeze_epochs > 0:
             set_backbone_trainable(active_model, True)
             optimizer, scheduler = _build_optimizer_and_scheduler(
@@ -477,6 +562,7 @@ def train_v2(
                 },
                 last_ckpt_path,
             )
+        epoch_durations.append(time.monotonic() - epoch_start)
 
     summary: dict[str, Any] = {
         "arch": cfg.model.arch,
@@ -484,6 +570,9 @@ def train_v2(
         "fold": cfg.train.fold,
         "epochs": cfg.train.epochs,
         "start_epoch": start_epoch,
+        "stopped_early": stopped_early,
+        "stop_reason": stop_reason,
+        "elapsed_minutes": round((time.monotonic() - run_start) / 60.0, 4),
         "best_val_score": best_score,
         "best_checkpoint": str(best_ckpt_path),
         "last_checkpoint": str(last_ckpt_path),

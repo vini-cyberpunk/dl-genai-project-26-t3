@@ -91,6 +91,7 @@ class TrainConfig(BaseModel):
     use_amp: bool = True
     grad_clip_norm: float | None = 1.0
     augment: bool = True
+    max_runtime_minutes: float | None = Field(default=650.0, gt=0.0)
     output_dir: Path = Path("./outputs")
 
 

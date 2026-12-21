@@ -33,7 +33,7 @@ loss:
 
 train:
   fold: 0
-  epochs: 28
+  epochs: 13
   batch_size: 4
   grad_accum_steps: 4
   num_workers: 4
@@ -46,6 +46,7 @@ train:
   use_amp: true
   grad_clip_norm: 1.0
   augment: true
+  max_runtime_minutes: 650.0
   resume: true
   infer_size: [224, 1344]
   output_dir: "./outputs/v2_dinov3_vitl16_f0"

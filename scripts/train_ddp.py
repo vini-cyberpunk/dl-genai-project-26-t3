@@ -40,6 +40,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--lr", type=float, default=None)
     parser.add_argument("--output-dir", type=str, default=None)
     parser.add_argument("--resume", action="store_true", default=None)
+    parser.add_argument("--max-runtime-minutes", type=float, default=None)
     parser.add_argument("--no-pretrained", dest="pretrained", action="store_false", default=None)
     return parser
 
@@ -82,6 +83,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         overrides["train"]["output_dir"] = args.output_dir
     if args.resume is not None:
         overrides["train"]["resume"] = args.resume
+    if args.max_runtime_minutes is not None:
+        overrides["train"]["max_runtime_minutes"] = args.max_runtime_minutes
     if args.pretrained is not None:
         overrides["model"]["pretrained"] = args.pretrained
 

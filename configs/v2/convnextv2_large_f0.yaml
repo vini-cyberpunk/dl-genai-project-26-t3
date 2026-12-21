@@ -33,19 +33,20 @@ loss:
 
 train:
   fold: 0
-  epochs: 28
+  epochs: 14
   batch_size: 4
   grad_accum_steps: 4
   num_workers: 4
-  lr: 2.0e-4
+  lr: 8.0e-5
   weight_decay: 1.0e-2
-  layer_decay: 0.80
+  layer_decay: 0.75
   freeze_backbone_epochs: 2
   ema_decay: 0.995
   amp_dtype: "float16"
   use_amp: true
-  grad_clip_norm: 1.0
+  grad_clip_norm: 0.5
   augment: true
+  max_runtime_minutes: 650.0
   resume: true
   infer_size: [224, 1344]
   output_dir: "./outputs/v2_convnextv2_large_f0"

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pandas as pd
 import torch
@@ -39,6 +40,87 @@ def build_rle_lookup(df: pd.DataFrame) -> dict[tuple[str, str], str]:
         rle_str = "" if pd.isna(rle_raw) else str(rle_raw)
         lookup[(str(row.image_id), str(row.defect_type))] = rle_str
     return lookup
+
+
+def apply_unsharp_or_blur(
+    img: np.ndarray,
+    rng: np.random.Generator,
+    mode: str | None = None,
+) -> np.ndarray:
+    """Apply mild unsharp-mask sharpening or Gaussian blur to a float32 [0, 1] strip."""
+    choice = mode
+    if choice is None:
+        choice = "sharpen" if float(rng.random()) < 0.5 else "blur"
+    if choice == "sharpen":
+        sigma = float(rng.uniform(0.6, 1.4))
+        amount = float(rng.uniform(0.25, 0.85))
+        blurred = np.asarray(cv2.GaussianBlur(img, (0, 0), sigmaX=sigma), dtype=np.float32)
+        return np.asarray(np.clip(img + amount * (img - blurred), 0.0, 1.0), dtype=np.float32)
+    sigma = float(rng.uniform(0.4, 1.0))
+    blurred = np.asarray(cv2.GaussianBlur(img, (0, 0), sigmaX=sigma), dtype=np.float32)
+    return np.asarray(np.clip(blurred, 0.0, 1.0), dtype=np.float32)
+
+
+def apply_jpeg_compression(
+    img: np.ndarray,
+    rng: np.random.Generator,
+    quality_range: tuple[int, int] = (70, 98),
+) -> np.ndarray:
+    """Simulate JPEG re-compression artifacts on a float32 [0, 1] grayscale strip."""
+    q_lo, q_hi = quality_range
+    quality = int(rng.integers(q_lo, q_hi + 1))
+    arr_u8 = np.clip(np.rint(img * 255.0), 0.0, 255.0).astype(np.uint8)
+    ok, encoded = cv2.imencode(".jpg", arr_u8, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
+    if not ok:
+        return img
+    decoded = cv2.imdecode(encoded, cv2.IMREAD_GRAYSCALE)
+    if decoded is None:
+        return img
+    return np.asarray(decoded, dtype=np.float32) / 255.0
+
+
+def apply_dark_border_jitter(
+    img: np.ndarray,
+    rng: np.random.Generator,
+    max_frac: float = 0.06,
+) -> np.ndarray:
+    """Darken mild random bands (0 to max_frac) along top, bottom, or side edges."""
+    out = img.copy()
+    h, w = out.shape
+    applied = False
+    for side in ("top", "bottom", "left", "right"):
+        if float(rng.random()) >= 0.5:
+            continue
+        frac = float(rng.uniform(0.0, max_frac))
+        dim = h if side in {"top", "bottom"} else w
+        band = int(round(dim * frac))
+        if band <= 0:
+            continue
+        factor = float(rng.uniform(0.0, 0.25))
+        if side == "top":
+            out[:band, :] *= factor
+        elif side == "bottom":
+            out[h - band :, :] *= factor
+        elif side == "left":
+            out[:, :band] *= factor
+        else:
+            out[:, w - band :] *= factor
+        applied = True
+    if not applied:
+        # Ensure at least a subtle single-edge darkening occurs when explicitly invoked.
+        side = str(rng.choice(["top", "bottom", "left", "right"]))
+        dim = h if side in {"top", "bottom"} else w
+        band = max(1, int(round(dim * float(rng.uniform(0.01, max_frac)))))
+        factor = float(rng.uniform(0.0, 0.25))
+        if side == "top":
+            out[:band, :] *= factor
+        elif side == "bottom":
+            out[h - band :, :] *= factor
+        elif side == "left":
+            out[:, :band] *= factor
+        else:
+            out[:, w - band :] *= factor
+    return np.asarray(np.clip(out, 0.0, 1.0), dtype=np.float32)
 
 
 class SurfaceDataset(Dataset[tuple[torch.Tensor, torch.Tensor]]):
@@ -83,6 +165,15 @@ class SurfaceDataset(Dataset[tuple[torch.Tensor, torch.Tensor]]):
         beta = float(self._rng.uniform(-0.08, 0.08))
         noise = self._rng.normal(0.0, 0.015, size=img.shape).astype(np.float32)
         img = np.clip(img * alpha + beta + noise, 0.0, 1.0).astype(np.float32)
+
+        # Domain-shift image-only augmentations grounded in train-vs-test shift audit.
+        if float(self._rng.random()) < 0.5:
+            img = apply_unsharp_or_blur(img, self._rng)
+        if float(self._rng.random()) < 0.35:
+            img = apply_jpeg_compression(img, self._rng, quality_range=(70, 98))
+        if float(self._rng.random()) < 0.40:
+            img = apply_dark_border_jitter(img, self._rng, max_frac=0.06)
+
         return np.ascontiguousarray(img), np.ascontiguousarray(mask)
 
     def __getitem__(self, idx: int) -> tuple[torch.Tensor, torch.Tensor]:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 
 import pytest
@@ -21,8 +22,10 @@ from surfaceguard.training import (
     build_loss,
     decompose_errors,
     set_backbone_trainable,
+    train_one_epoch_v2,
     train_v2,
 )
+from surfaceguard.training.optim import ModelEMA
 
 
 def _has_batchnorm(module: nn.Module) -> bool:
@@ -227,3 +230,159 @@ def test_train_v2_staged_freeze_ema_and_resume_roundtrip(tmp_path: Path) -> None
     assert s2["start_epoch"] == 2
     assert len(s2["history"]) == 2
     assert s2["history"][1]["lr_backbone"] < s2["history"][1]["lr_head"]
+
+
+def test_v2_stability_and_runtime_config_values() -> None:
+    from scripts.train_ddp import build_parser
+
+    for cfg_file in (
+        "configs/v2/convnextv2_large_f0.yaml",
+        "configs/v2/dinov3_convnext_large_f0.yaml",
+    ):
+        cfg = load_config(cfg_file)
+        assert cfg.train.lr == pytest.approx(8.0e-5)
+        assert cfg.train.layer_decay == pytest.approx(0.75)
+        assert cfg.train.grad_clip_norm == pytest.approx(0.5)
+        assert cfg.train.epochs == 14
+        assert cfg.train.max_runtime_minutes == pytest.approx(650.0)
+
+    assert load_config("configs/v2/dinov3_vitl16_f0.yaml").train.epochs == 13
+    assert load_config("configs/v2/eva02_large_f0.yaml").train.epochs == 11
+    assert load_config("configs/v2/dinov3_vitl16_f0.yaml").train.max_runtime_minutes == pytest.approx(650.0)
+    assert load_config("configs/v2/eva02_large_f0.yaml").train.max_runtime_minutes == pytest.approx(650.0)
+
+    parsed = build_parser().parse_args(
+        ["--config", "configs/v2/convnextv2_large_f0.yaml", "--max-runtime-minutes", "12.5"]
+    )
+    assert parsed.max_runtime_minutes == pytest.approx(12.5)
+
+
+def test_train_one_epoch_v2_float32_loss_and_nonfinite_guard(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class _HalfOutModel(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.conv = nn.Conv2d(1, 4, kernel_size=1)
+
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            return self.conv(x).to(dtype=torch.float16)
+
+    seen_dtypes: list[tuple[torch.dtype, torch.dtype]] = []
+
+    class _CheckingLoss(nn.Module):
+        def __init__(self, nan_steps: set[int]) -> None:
+            super().__init__()
+            self.nan_steps = nan_steps
+            self.calls = 0
+
+        def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+            self.calls += 1
+            seen_dtypes.append((logits.dtype, targets.dtype))
+            base = ((logits - targets) ** 2).mean()
+            if self.calls in self.nan_steps:
+                return base * float("nan")
+            return base
+
+    x = torch.rand(4, 1, 8, 8)
+    y = torch.zeros(4, 4, 8, 8)
+    y[:, 0, 2:6, 2:6] = 1.0
+    loader = DataLoader(TensorDataset(x, y), batch_size=2, shuffle=False)
+
+    # All-NaN epoch must leave model and EMA weights untouched and finite.
+    m_all_nan = _HalfOutModel()
+    ema = ModelEMA(m_all_nan, decay=0.9)
+    init_w = m_all_nan.conv.weight.detach().clone()
+    init_ema_w = ema.ema.conv.weight.detach().clone()
+    opt = torch.optim.AdamW(m_all_nan.parameters(), lr=1e-2)
+    with caplog.at_level("WARNING"):
+        loss_val = train_one_epoch_v2(
+            model=m_all_nan,
+            loader=loader,
+            criterion=_CheckingLoss(nan_steps={1, 2}),
+            optimizer=opt,
+            device=torch.device("cpu"),
+            use_amp=False,
+            grad_accum_steps=1,
+            ema=ema,
+        )
+    assert seen_dtypes == [(torch.float32, torch.float32), (torch.float32, torch.float32)]
+    assert loss_val == 0.0
+    assert torch.allclose(m_all_nan.conv.weight, init_w)
+    assert torch.allclose(ema.ema.conv.weight, init_ema_w)
+    assert any("Non-finite loss" in rec.message for rec in caplog.records)
+
+    # Mixed [NaN, finite] accumulation window must skip NaN and step cleanly on finite batch.
+    m_mixed = _HalfOutModel()
+    init_mixed_w = m_mixed.conv.weight.detach().clone()
+    opt_mixed = torch.optim.AdamW(m_mixed.parameters(), lr=1e-2)
+    mixed_loss = train_one_epoch_v2(
+        model=m_mixed,
+        loader=loader,
+        criterion=_CheckingLoss(nan_steps={1}),
+        optimizer=opt_mixed,
+        device=torch.device("cpu"),
+        use_amp=False,
+        grad_accum_steps=2,
+    )
+    assert mixed_loss > 0.0
+    assert torch.isfinite(m_mixed.conv.weight).all()
+    assert not torch.allclose(m_mixed.conv.weight, init_mixed_w)
+
+
+def test_train_v2_max_runtime_minutes_clean_early_exit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import surfaceguard.training.trainer_v2 as trainer_v2_mod
+
+    # Return controlled monotonic timestamps: run starts at 0s, epoch 1 takes 120s,
+    # so before epoch 2 elapsed (120s) + est (120s) = 240s > budget (180s).
+    ticks = iter([0.0, 0.0, 0.0, 120.0, 120.0, 120.0, 120.0])
+    last_tick = [0.0]
+
+    def _fake_monotonic() -> float:
+        with contextlib.suppress(StopIteration):
+            last_tick[0] = next(ticks)
+        return last_tick[0]
+
+    monkeypatch.setattr(trainer_v2_mod.time, "monotonic", _fake_monotonic)
+
+    x = torch.rand(4, 1, 64, 128)
+    y = torch.zeros(4, 4, 64, 128)
+    y[0, 0, 12:28, 20:60] = 1.0
+    train_loader = DataLoader(TensorDataset(x, y), batch_size=2, shuffle=False)
+    val_loader = DataLoader(TensorDataset(x[:2], y[:2]), batch_size=2, shuffle=False)
+    out_dir = tmp_path / "runtime_guard"
+
+    model = UnifiedStripBoundaryNet(
+        backbone_name="convnextv2_tiny",
+        pretrained=False,
+        decoder_channels=(32, 24, 16, 16),
+    )
+    cfg = load_config(
+        overrides={
+            "model": {"arch": "unified_strip_boundary_net", "backbone": "convnextv2_tiny"},
+            "loss": {"name": "unified_boundary", "pos_weight": [2.0, 4.0, 1.0, 1.0]},
+            "train": {
+                "epochs": 4,
+                "batch_size": 2,
+                "max_runtime_minutes": 3.0,
+                "use_amp": False,
+                "infer_size": [64, 128],
+                "output_dir": str(out_dir),
+                "resume": False,
+            },
+            "inference": {
+                "device": "cpu",
+                "infer_size": [64, 128],
+                "min_area": {"defect_a": 5, "defect_b": 5, "defect_c": 5, "defect_d": 5},
+            },
+        }
+    )
+    summary = train_v2(cfg, train_loader=train_loader, val_loader=val_loader, model=model)
+    assert summary["stopped_early"] is True
+    assert summary["stop_reason"] == "max_runtime_minutes"
+    assert len(summary["history"]) == 1
+    assert Path(summary["last_checkpoint"]).exists()
+    assert Path(summary["best_checkpoint"]).exists()

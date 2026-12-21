@@ -6,10 +6,17 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import torch
 from PIL import Image
 
 from surfaceguard.constants import CLASSES, H, W
-from surfaceguard.data.dataset import SurfaceDataset, build_rle_lookup
+from surfaceguard.data.dataset import (
+    SurfaceDataset,
+    apply_dark_border_jitter,
+    apply_jpeg_compression,
+    apply_unsharp_or_blur,
+    build_rle_lookup,
+)
 from surfaceguard.data.folds import build_group_aware_folds, group_similar_embeddings
 from surfaceguard.data.rle import rle_encode
 
@@ -118,3 +125,51 @@ def test_surface_dataset_loading_and_augmentation(tmp_path: Path) -> None:
     assert ya.shape == (4, H, W)
     assert float(xa.min()) >= 0.0 and float(xa.max()) <= 1.0
     assert int(ya[0].sum()) == int(mask.sum())
+
+
+def test_domain_shift_augmentations_preserve_shape_dtype_and_masks(tmp_path: Path) -> None:
+    rng = np.random.default_rng(7)
+    y_grid, x_grid = np.mgrid[0:H, 0:W].astype(np.float32)
+    base = 0.5 + 0.25 * np.sin(2.0 * np.pi * x_grid / 20.0) * np.cos(2.0 * np.pi * y_grid / 16.0)
+    base = np.clip(base + rng.normal(0.0, 0.05, size=(H, W)), 0.0, 1.0).astype(np.float32)
+
+    sharp = apply_unsharp_or_blur(base, np.random.default_rng(1), mode="sharpen")
+    blur = apply_unsharp_or_blur(base, np.random.default_rng(1), mode="blur")
+    for arr in (sharp, blur):
+        assert arr.shape == (H, W) and arr.dtype == np.float32
+        assert float(arr.min()) >= 0.0 and float(arr.max()) <= 1.0
+    grad_base = float(np.abs(np.diff(base, axis=1)).mean())
+    assert float(np.abs(np.diff(sharp, axis=1)).mean()) > grad_base
+    assert float(np.abs(np.diff(blur, axis=1)).mean()) < grad_base
+
+    jpeg = apply_jpeg_compression(base, np.random.default_rng(2), quality_range=(70, 98))
+    assert jpeg.shape == (H, W) and jpeg.dtype == np.float32
+    assert float(jpeg.min()) >= 0.0 and float(jpeg.max()) <= 1.0
+    assert not np.allclose(jpeg, base)
+
+    bordered = apply_dark_border_jitter(np.full((H, W), 0.8, dtype=np.float32), np.random.default_rng(3), max_frac=0.06)
+    assert bordered.shape == (H, W) and bordered.dtype == np.float32
+    assert float(bordered.min()) < 0.3
+    # Center interior must remain completely untouched by <=6% border darkening
+    assert np.allclose(bordered[12 : H - 12, 60 : W - 60], 0.8)
+
+    # Verify repeated SurfaceDataset(augment=True) draws keep mask area exact and tensors valid
+    img_dir = tmp_path / "imgs_shift"
+    img_dir.mkdir()
+    Image.fromarray(np.clip(base * 255.0, 0, 255).astype(np.uint8), mode="L").save(img_dir / "s0.png")
+    mask = np.zeros((H, W), dtype=bool)
+    mask[32:56, 200:320] = True
+    df = pd.DataFrame(
+        [
+            {"image_id": "s0", "defect_type": cls, "mask_rle": rle_encode(mask) if cls == "defect_c" else " "}
+            for cls in CLASSES
+        ]
+    )
+    ds = SurfaceDataset(["s0"], build_rle_lookup(df), img_dir=img_dir, augment=True, seed=11)
+    for _ in range(12):
+        xa, ya = ds[0]
+        assert xa.shape == (1, H, W) and xa.dtype == torch.float32
+        assert ya.shape == (4, H, W)
+        assert float(xa.min()) >= 0.0 and float(xa.max()) <= 1.0
+        assert int(ya[2].sum()) == int(mask.sum())
+        assert int(ya[[0, 1, 3]].sum()) == 0
