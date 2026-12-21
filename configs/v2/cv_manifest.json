@@ -1,0 +1,64 @@
+{
+  "source_train_csv": "/kaggle/input/competitions/industrial-surface-defect-detection/public/train.csv",
+  "folds_csv": "/kaggle/working/dl-genai-project-26-t3/configs/v2/folds.csv",
+  "split_method": "StratifiedGroupKFold",
+  "n_splits": 5,
+  "seed": 42,
+  "thumbnail_size_wh": [
+    100,
+    16
+  ],
+  "cosine_similarity_threshold": 0.99,
+  "similar_pairs_grouped": 2700,
+  "num_rows": 11393,
+  "unique_images": 11393,
+  "num_groups": 10676,
+  "duplicate_image_ids": 0,
+  "leaking_groups": 0,
+  "fold_column": "fold_balanced",
+  "group_column": "group",
+  "n_folds_observed": 5,
+  "n_folds_expected": 5,
+  "fold_counts": {
+    "0": 2205,
+    "1": 2233,
+    "2": 2225,
+    "3": 2179,
+    "4": 2551
+  },
+  "is_leak_free": true,
+  "missing_from_folds": 0,
+  "extra_in_folds": 0,
+  "per_fold_positive_counts": {
+    "0": {
+      "defect_a": 198,
+      "defect_b": 53,
+      "defect_c": 819,
+      "defect_d": 354
+    },
+    "1": {
+      "defect_a": 241,
+      "defect_b": 49,
+      "defect_c": 780,
+      "defect_d": 337
+    },
+    "2": {
+      "defect_a": 229,
+      "defect_b": 69,
+      "defect_c": 764,
+      "defect_d": 355
+    },
+    "3": {
+      "defect_a": 180,
+      "defect_b": 53,
+      "defect_c": 778,
+      "defect_d": 339
+    },
+    "4": {
+      "defect_a": 233,
+      "defect_b": 89,
+      "defect_c": 959,
+      "defect_d": 322
+    }
+  }
+}
