@@ -15,7 +15,8 @@ venv/
 htmlcov/
 
 # Local data, checkpoints, and outputs
-data/
+/data/
+!/data/README.md
 data/raw/
 weights/
 working_out/
