@@ -1,0 +1,65 @@
+{
+  "dataset": "SurfaceGuard AI (Industrial Steel-Strip Surface Defect Segmentation)",
+  "verified_from": "train.csv (45,572 rows) & sample_submission.csv (12,000 rows)",
+  "image_geometry": {
+    "height": 128,
+    "width": 800,
+    "channels": 1,
+    "aspect_ratio": 6.25
+  },
+  "train_csv_rows": 45572,
+  "test_csv_rows": 12000,
+  "unique_train_images": 11393,
+  "unique_test_images": 3000,
+  "clean_images": 5516,
+  "clean_images_pct": 48.42,
+  "defect_images": 5877,
+  "multi_defect_images": 1198,
+  "total_positive_masks": 7201,
+  "per_class_positive": {
+    "defect_a": 1081,
+    "defect_b": 313,
+    "defect_c": 4100,
+    "defect_d": 1707
+  },
+  "per_class_prevalence_pct": {
+    "defect_a": 9.49,
+    "defect_b": 2.75,
+    "defect_c": 35.99,
+    "defect_d": 14.98
+  },
+  "pixel_overlap_between_classes": 0,
+  "component_area_5th_percentile_px": {
+    "defect_a": 55,
+    "defect_b": 98,
+    "defect_c": 84,
+    "defect_d": 266
+  },
+  "intensity_and_edge_statistics": {
+    "defect_pixel_mean_u8": 109.1,
+    "clean_pixel_mean_u8": 114.6,
+    "strips_with_ge_30pct_near_black_edges": 574
+  },
+  "group_aware_cv_split": {
+    "split_file": "configs/folds_group099.csv",
+    "thumbnail_size": [16, 100],
+    "cosine_similarity_threshold": 0.99,
+    "similar_pairs_grouped": 1023,
+    "connected_component_groups": 10801,
+    "n_folds": 5,
+    "fold_balanced_counts": {
+      "0": 2279,
+      "1": 2275,
+      "2": 2280,
+      "3": 2285,
+      "4": 2274
+    },
+    "unseen_fold0_calibration_images": 462,
+    "unseen_fold0_pairs": {
+      "total": 1848,
+      "present": 291,
+      "empty": 1557
+    }
+  },
+  "audit_note": "Verified directly on train.csv (11,393 images: 5,516 clean = 48.42%, 1,198 multi-defect images, 7,201 positive masks), superseding stale 38.2% clean / 161 multi-defect figures in earlier report prose."
+}

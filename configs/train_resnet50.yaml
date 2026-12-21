@@ -1,0 +1,36 @@
+seed: 42
+
+data:
+  data_dir: "./data"
+  train_csv: "./data/train.csv"
+  train_images_dir: "./data/train"
+  sample_submission_csv: "./data/sample_submission.csv"
+  folds_csv: "./configs/folds_group099.csv"
+
+model:
+  arch: "resnet_unet"
+  backbone: "resnet50"
+  pretrained: true
+  in_chans: 1
+  num_classes: 4
+
+loss:
+  name: "pos_weight_bce"
+  pos_weight: [3.0, 10.0, 1.0, 1.0]
+
+train:
+  fold: 0
+  epochs: 30
+  batch_size: 16
+  num_workers: 4
+  lr: 3.0e-4
+  weight_decay: 1.0e-4
+  infer_size: [128, 800]
+  use_amp: true
+  augment: true
+  output_dir: "./outputs/resnet50_pw"
+
+inference:
+  infer_size: [128, 800]
+  use_tta: true
+  logit_thresh: -1.5

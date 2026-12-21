@@ -1,0 +1,52 @@
+seed: 42
+
+data:
+  data_dir: "./data"
+  train_csv: "./data/train.csv"
+  train_images_dir: "./data/train"
+  sample_submission_csv: "./data/sample_submission.csv"
+  folds_csv: "./configs/folds_group099.csv"
+  image_height: 128
+  image_width: 800
+  n_splits: 5
+  coil_sim_threshold: 0.99
+
+model:
+  arch: "strip_scse_plus_unet"
+  backbone: "seresnext50_32x4d"
+  pretrained: true
+  in_chans: 1
+  num_classes: 4
+  base_channels: 32
+
+loss:
+  name: "compound"
+  pos_weight: [3.0, 10.0, 1.0, 1.0]
+  bce_weight: 0.50
+  dice_weight: 0.35
+  empty_hinge_weight: 0.15
+  empty_margin: -2.0
+
+train:
+  fold: 0
+  epochs: 25
+  batch_size: 8
+  num_workers: 2
+  lr: 3.0e-4
+  weight_decay: 1.0e-4
+  infer_size: [224, 1344]
+  use_amp: true
+  grad_clip_norm: 1.0
+  augment: true
+  output_dir: "./outputs"
+
+inference:
+  infer_size: [224, 1344]
+  use_tta: false
+  logit_thresh: -1.5
+  min_area:
+    defect_a: 55
+    defect_b: 98
+    defect_c: 84
+    defect_d: 266
+  cache_dir: "./.cache/checkpoints"

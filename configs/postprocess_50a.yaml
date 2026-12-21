@@ -1,0 +1,87 @@
+# Config-driven 4-boundary continuous ramp & 3-voter consensus parameters (50a: 0.71742 LB)
+target_mode: "50a"
+logit_scale: 32.0
+
+ramp_params:
+  z1_hw: 0.15
+  p2_taper_hw: 0.08
+  z2_entry_hw: 0.0
+  z2_hw_lo: 0.25
+  z2_hw_hi_by_class: [0.10, 0.25, 0.25, 0.25]
+  z3_hw: 0.30
+  p2_taper_tl_end: -1.65
+  p2_taper_gr_end: 1.25
+  n_steps: 64
+  strategy: "grid"
+
+rescue_min_area: [85, 110, 85, 150]
+
+pack_shifts:
+  e36: [0.0, 0.0, 0.0, 0.0]
+  e37: [0.0938, 0.0, 0.0, 0.0312]
+  e38: [0.0938, 0.0312, 0.0312, 0.0625]
+  e39: [0.2500, 0.2500, 0.1562, 0.1562]
+  spec: [0.2500, -0.1500, 0.0312, 0.2500]
+
+base_pack_weights: [0.22, 0.26, 0.20, 0.20, 0.12]
+
+cc_mode_by_class:
+  - { mode: "hybrid", min_cc_px: 20, max_gap_from_main: 2.00 }
+  - { mode: "image", min_cc_px: 0, max_gap_from_main: 9.99 }
+  - { mode: "image", min_cc_px: 0, max_gap_from_main: 9.99 }
+  - { mode: "image", min_cc_px: 0, max_gap_from_main: 9.99 }
+
+voters:
+  v42a:
+    w_ice:
+      - [0.15, 0.30, 0.15, 0.28, 0.12]
+      - [0.22, 0.26, 0.20, 0.20, 0.12]
+      - [0.20, 0.24, 0.20, 0.16, 0.20]
+      - [0.15, 0.30, 0.15, 0.28, 0.12]
+    w_trim:
+      - [0.30, 0.30, 0.20, 0.10, 0.10]
+      - [0.20, 0.24, 0.20, 0.16, 0.20]
+      - [0.22, 0.26, 0.20, 0.20, 0.12]
+      - [0.20, 0.24, 0.20, 0.16, 0.20]
+    beta: [0.00, 0.00, 0.20, 0.00]
+    classes:
+      - { name: "42a_a", z1_piv1: -1.00, tl1: -3.00, gr1: 11.0, z1_piv2: 0.40, tl2_lo: -2.65, tl2_hi: -1.95, gr2_lo: 3.5, gr2_hi: 10.0, dh: 45, dw: 111, sm: null, cl: [3, 7], z1_fl: false, z2_piv: 0.60, z2_tm: -1.35, z2_ret: 0.90, z2_cl: null, z2_fl: false, z3_piv: 1.60, z3_tm1: -0.30, z3_ret1: 0.65, z3_tm2: -0.30, z3_ret2: 0.65, mrg: 0.35, min_px: 60, sec: 1.25, z3_cl: null, z3_fl: false }
+      - { name: "42a_b", z1_piv1: -0.80, tl1: -2.20, gr1: 4.0, z1_piv2: -0.30, tl2_lo: -2.20, tl2_hi: -1.90, gr2_lo: 2.5, gr2_hi: 4.0, dh: 21, dw: 45, sm: null, cl: null, z1_fl: false, z2_piv: 0.80, z2_tm: -0.85, z2_ret: 0.64, z2_cl: null, z2_fl: false, z3_piv: 1.75, z3_tm1: -0.50, z3_ret1: 0.80, z3_tm2: 0.35, z3_ret2: 0.56, mrg: 0.30, min_px: 60, sec: 1.25, z3_cl: [5, 9], z3_fl: false }
+      - { name: "42a_c", z1_piv1: -0.50, tl1: -3.10, gr1: 30.0, z1_piv2: 0.00, tl2_lo: -3.15, tl2_hi: -2.35, gr2_lo: 8.0, gr2_hi: 24.0, dh: 128, dw: 501, sm: null, cl: null, z1_fl: true, z2_piv: 0.75, z2_tm: null, z2_ret: 1.0, z2_cl: null, z2_fl: false, z3_piv: 2.10, z3_tm1: -1.05, z3_ret1: 0.78, z3_tm2: -0.60, z3_ret2: 0.75, mrg: 0.70, min_px: 80, sec: null, z3_cl: null, z3_fl: false }
+      - { name: "42a_d", z1_piv1: 0.00, tl1: -3.10, gr1: 28.0, z1_piv2: 0.65, tl2_lo: -2.85, tl2_hi: -2.30, gr2_lo: 6.0, gr2_hi: 20.0, dh: 128, dw: 501, sm: [3, 7], cl: [5, 11], z1_fl: false, z2_piv: 0.85, z2_tm: null, z2_ret: 1.0, z2_cl: null, z2_fl: false, z3_piv: 2.15, z3_tm1: -0.50, z3_ret1: 0.82, z3_tm2: -0.15, z3_ret2: 0.74, mrg: 0.65, min_px: 80, sec: null, z3_cl: null, z3_fl: true }
+
+  v43a:
+    w_ice:
+      - [0.18, 0.22, 0.18, 0.16, 0.26]
+      - [0.22, 0.26, 0.20, 0.20, 0.12]
+      - [0.18, 0.22, 0.18, 0.16, 0.26]
+      - [0.20, 0.36, 0.18, 0.16, 0.10]
+    w_trim:
+      - [0.30, 0.30, 0.20, 0.10, 0.10]
+      - [0.20, 0.24, 0.20, 0.16, 0.20]
+      - [0.18, 0.22, 0.18, 0.16, 0.26]
+      - [0.36, 0.28, 0.18, 0.10, 0.08]
+    beta: [0.08, 0.00, 0.30, 0.00]
+    classes:
+      - { name: "43a_a", z1_piv1: -1.00, tl1: -3.00, gr1: 11.0, z1_piv2: 0.25, tl2_lo: -2.65, tl2_hi: -2.00, gr2_lo: 3.5, gr2_hi: 10.0, dh: 45, dw: 111, sm: null, cl: [5, 9], z1_fl: false, z2_piv: 0.60, z2_tm: -1.45, z2_ret: 0.90, z2_cl: null, z2_fl: false, z3_piv: 1.60, z3_tm1: 0.00, z3_ret1: 0.58, z3_tm2: 0.00, z3_ret2: 0.58, mrg: 0.35, min_px: 60, sec: 1.25, z3_cl: null, z3_fl: false }
+      - { name: "43a_b", z1_piv1: -0.80, tl1: -2.20, gr1: 4.0, z1_piv2: -0.30, tl2_lo: -2.20, tl2_hi: -1.90, gr2_lo: 2.5, gr2_hi: 4.0, dh: 21, dw: 45, sm: null, cl: null, z1_fl: false, z2_piv: 0.80, z2_tm: -0.85, z2_ret: 0.64, z2_cl: null, z2_fl: false, z3_piv: 1.75, z3_tm1: -0.50, z3_ret1: 0.80, z3_tm2: 0.75, z3_ret2: 0.56, mrg: 0.30, min_px: 60, sec: 1.25, z3_cl: [7, 13], z3_fl: false }
+      - { name: "43a_c", z1_piv1: -0.30, tl1: -3.25, gr1: 30.0, z1_piv2: 0.00, tl2_lo: -3.00, tl2_hi: -2.05, gr2_lo: 8.0, gr2_hi: 24.0, dh: 128, dw: 501, sm: [3, 7], cl: null, z1_fl: true, z2_piv: 0.90, z2_tm: null, z2_ret: 1.0, z2_cl: [3, 5], z2_fl: false, z3_piv: 2.10, z3_tm1: -1.05, z3_ret1: 0.74, z3_tm2: -0.45, z3_ret2: 0.72, mrg: 0.70, min_px: 80, sec: null, z3_cl: null, z3_fl: true }
+      - { name: "43a_d", z1_piv1: 0.00, tl1: -3.10, gr1: 28.0, z1_piv2: 0.65, tl2_lo: -2.85, tl2_hi: -2.30, gr2_lo: 6.0, gr2_hi: 20.0, dh: 128, dw: 501, sm: [3, 7], cl: [7, 15], z1_fl: false, z2_piv: 0.85, z2_tm: null, z2_ret: 1.0, z2_cl: [3, 5], z2_fl: false, z3_piv: 2.40, z3_tm1: -0.70, z3_ret1: 0.88, z3_tm2: -0.15, z3_ret2: 0.70, mrg: 0.65, min_px: 80, sec: 2.00, z3_cl: null, z3_fl: true }
+
+  v46a:
+    w_ice:
+      - [0.22, 0.26, 0.20, 0.20, 0.12]
+      - [0.22, 0.26, 0.20, 0.20, 0.12]
+      - [0.22, 0.26, 0.20, 0.20, 0.12]
+      - [0.22, 0.26, 0.20, 0.20, 0.12]
+    w_trim:
+      - [0.22, 0.26, 0.20, 0.20, 0.12]
+      - [0.22, 0.26, 0.20, 0.20, 0.12]
+      - [0.22, 0.26, 0.20, 0.20, 0.12]
+      - [0.22, 0.26, 0.20, 0.20, 0.12]
+    beta: [0.00, 0.00, 0.00, 0.00]
+    classes:
+      - { name: "46a_a", z1_piv1: -0.80, tl1: -3.00, gr1: 11.0, z1_piv2: 0.20, tl2_lo: -2.50, tl2_hi: -1.95, gr2_lo: 3.5, gr2_hi: 10.0, dh: 45, dw: 111, sm: null, cl: [3, 7], z1_fl: false, z2_piv: 0.80, z2_tm: -1.25, z2_ret: 0.80, z2_cl: null, z2_fl: false, z3_piv: 1.60, z3_tm1: -0.45, z3_ret1: 0.68, z3_tm2: -0.45, z3_ret2: 0.68, mrg: 0.35, min_px: 60, sec: 1.25, z3_cl: null, z3_fl: false }
+      - { name: "46a_b", z1_piv1: -0.80, tl1: -2.20, gr1: 4.0, z1_piv2: -0.30, tl2_lo: -2.20, tl2_hi: -1.90, gr2_lo: 2.5, gr2_hi: 4.0, dh: 21, dw: 45, sm: null, cl: null, z1_fl: false, z2_piv: 0.80, z2_tm: -0.85, z2_ret: 0.64, z2_cl: null, z2_fl: false, z3_piv: 1.50, z3_tm1: -1.20, z3_ret1: 0.80, z3_tm2: -0.05, z3_ret2: 0.56, mrg: 0.30, min_px: 60, sec: 1.25, z3_cl: [5, 9], z3_fl: false }
+      - { name: "46a_c", z1_piv1: -0.80, tl1: -3.25, gr1: 30.0, z1_piv2: -0.25, tl2_lo: -3.00, tl2_hi: -2.50, gr2_lo: 8.0, gr2_hi: 24.0, dh: 128, dw: 501, sm: null, cl: [3, 7], z1_fl: true, z2_piv: 0.75, z2_tm: null, z2_ret: 1.0, z2_cl: null, z2_fl: false, z3_piv: 1.60, z3_tm1: -1.05, z3_ret1: 0.80, z3_tm2: -0.45, z3_ret2: 0.75, mrg: 0.70, min_px: 80, sec: null, z3_cl: null, z3_fl: true }
+      - { name: "46a_d", z1_piv1: -0.30, tl1: -3.25, gr1: 28.0, z1_piv2: 0.85, tl2_lo: -3.00, tl2_hi: -2.45, gr2_lo: 6.0, gr2_hi: 20.0, dh: 128, dw: 501, sm: [3, 7], cl: [5, 11], z1_fl: false, z2_piv: 0.85, z2_tm: null, z2_ret: 1.0, z2_cl: null, z2_fl: false, z3_piv: 1.60, z3_tm1: -0.30, z3_ret1: 0.76, z3_tm2: -0.30, z3_ret2: 0.76, mrg: 0.65, min_px: 80, sec: null, z3_cl: null, z3_fl: true }

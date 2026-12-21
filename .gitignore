@@ -1,0 +1,32 @@
+# Python & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local data, checkpoints, and outputs
+data/
+weights/
+working_out/
+*.pt
+*.pth
+*.onnx
+*.npz
+submission*.csv
+!configs/folds_group099.csv
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+*.swp

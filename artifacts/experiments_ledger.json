@@ -1,0 +1,303 @@
+{
+  "project": "SurfaceGuard AI (IITM BS DL & GenAI Project — 23f3002456)",
+  "wandb_project": "23f3002456-t32026",
+  "competition_metric": {
+    "formula": "0.70 * Dice_present + 0.30 * Specificity_empty",
+    "leaderboard_boundary_probes": {
+      "all_empty_lb": 0.3,
+      "single_pixel_fp_lb": 0.0
+    }
+  },
+  "progression": [
+    {
+      "stage": "E0",
+      "experiment": "E0: Scratch UNet (base=32)",
+      "main_change": "Scratch BCE + SoftDice",
+      "input_size": "128x800",
+      "val_score": 0.5433,
+      "fg_dice": 0.4534,
+      "macro_f1": 0.2415,
+      "empty_spec": 0.7504,
+      "public_lb": 0.49688,
+      "status": "baseline"
+    },
+    {
+      "stage": "E1",
+      "experiment": "E1: Scratch UNet (BCE only)",
+      "main_change": "Loss calibration (fixed rare-class collapse)",
+      "input_size": "128x800",
+      "val_score": 0.5698,
+      "fg_dice": 0.4612,
+      "macro_f1": 0.248,
+      "empty_spec": 0.8231,
+      "public_lb": null,
+      "status": "ablation"
+    },
+    {
+      "stage": "E2",
+      "experiment": "E2: ResNetUNet (resnet34)",
+      "main_change": "Pretrained 1-ch encoder",
+      "input_size": "128x800",
+      "val_score": 0.6472,
+      "fg_dice": 0.5567,
+      "macro_f1": 0.3295,
+      "empty_spec": 0.8601,
+      "public_lb": 0.58006,
+      "status": "completed"
+    },
+    {
+      "stage": "E4",
+      "experiment": "E4: ResNet34 + Aug/CosLR/TTA",
+      "main_change": "GPU aug + 4-view TTA",
+      "input_size": "128x800",
+      "val_score": 0.6869,
+      "fg_dice": 0.5892,
+      "macro_f1": 0.391,
+      "empty_spec": 0.938,
+      "public_lb": 0.63395,
+      "status": "completed"
+    },
+    {
+      "stage": "E5",
+      "experiment": "E5: ResNet34 + pos_weight",
+      "main_change": "pos_weight=[3,10,1,1]",
+      "input_size": "128x800",
+      "val_score": 0.693,
+      "fg_dice": 0.596,
+      "macro_f1": 0.4285,
+      "empty_spec": 0.9462,
+      "public_lb": 0.64155,
+      "status": "completed"
+    },
+    {
+      "stage": "E6",
+      "experiment": "E6: ResNet50 + pos_weight",
+      "main_change": "Deeper backbone (>0.65 cutoff)",
+      "input_size": "128x800",
+      "val_score": 0.7008,
+      "fg_dice": 0.6025,
+      "macro_f1": 0.441,
+      "empty_spec": 0.9639,
+      "public_lb": 0.65002,
+      "status": "completed"
+    },
+    {
+      "stage": "E7/E9",
+      "experiment": "E7/E9: SEResNeXt50 (2-fold)",
+      "main_change": "Grouped conv + SE blocks",
+      "input_size": "128x800",
+      "val_score": 0.7186,
+      "fg_dice": 0.6195,
+      "macro_f1": 0.469,
+      "empty_spec": 0.963,
+      "public_lb": 0.66534,
+      "status": "completed"
+    },
+    {
+      "stage": "E11",
+      "experiment": "E11: SCSEHyperUNet",
+      "main_change": "Bilinear scSE + hypercolumn",
+      "input_size": "128x800",
+      "val_score": 0.7243,
+      "fg_dice": 0.628,
+      "macro_f1": 0.518,
+      "empty_spec": 0.9595,
+      "public_lb": 0.67316,
+      "status": "completed"
+    },
+    {
+      "stage": "17o",
+      "experiment": "17o: StripSCSEHyperUNet",
+      "main_change": "Anisotropic strip pooling",
+      "input_size": "128x800",
+      "val_score": 0.7252,
+      "fg_dice": 0.6305,
+      "macro_f1": 0.531,
+      "empty_spec": 0.9586,
+      "public_lb": 0.67593,
+      "status": "completed"
+    },
+    {
+      "stage": "17y",
+      "experiment": "17y: 5-Fold 4-Arch StripSCSE",
+      "main_change": "192x1152 multi-arch",
+      "input_size": "192x1152",
+      "val_score": 0.7328,
+      "fg_dice": 0.6312,
+      "macro_f1": 0.5496,
+      "empty_spec": 0.9698,
+      "public_lb": 0.69096,
+      "status": "completed"
+    },
+    {
+      "stage": "E33a",
+      "experiment": "E33a: 5-Ch Softmax (Neg Ctrl)",
+      "main_change": "Mutually exclusive softmax",
+      "input_size": "224x1344",
+      "val_score": 0.5944,
+      "fg_dice": 0.461,
+      "macro_f1": 0.3788,
+      "empty_spec": 0.9056,
+      "public_lb": null,
+      "status": "negative_control"
+    },
+    {
+      "stage": "19d",
+      "experiment": "19d: StripSCSEPlusUNet SR224",
+      "main_change": "Zero-init residual refiner",
+      "input_size": "224x1344",
+      "val_score": 0.7382,
+      "fg_dice": 0.6335,
+      "macro_f1": 0.5604,
+      "empty_spec": 0.9672,
+      "public_lb": 0.69559,
+      "status": "completed"
+    },
+    {
+      "stage": "25a",
+      "experiment": "25a: 60-Model 5-Pack + E39",
+      "main_change": "EdgeContrast + CompLoss",
+      "input_size": "192+224",
+      "val_score": 0.7446,
+      "fg_dice": 0.6511,
+      "macro_f1": 0.5638,
+      "empty_spec": 0.9627,
+      "public_lb": 0.69677,
+      "status": "ensemble_base"
+    },
+    {
+      "stage": "37b",
+      "experiment": "37b: Per-Island 3-Zone + Rescue",
+      "main_change": "Halo trim + iceberg + 10 rescues",
+      "input_size": "192+224",
+      "val_score": 0.7575,
+      "fg_dice": 0.6691,
+      "macro_f1": 0.5842,
+      "empty_spec": 0.9638,
+      "public_lb": 0.7163,
+      "status": "postprocess"
+    },
+    {
+      "stage": "42a",
+      "experiment": "42a: Role-Weighted 5-Pack",
+      "main_change": "Dual fields + 18 d-rescues",
+      "input_size": "192+224",
+      "val_score": 0.7606,
+      "fg_dice": 0.6738,
+      "macro_f1": 0.591,
+      "empty_spec": 0.9631,
+      "public_lb": 0.71698,
+      "status": "postprocess"
+    },
+    {
+      "stage": "50a / 52b",
+      "experiment": "50a / 52b: 4-Boundary Ramp Master",
+      "main_change": "64-step 3-voter consensus",
+      "input_size": "192+224",
+      "val_score": 0.7649,
+      "fg_dice": 0.6798,
+      "macro_f1": 0.5975,
+      "empty_spec": 0.9634,
+      "public_lb": 0.71742,
+      "status": "final_best"
+    }
+  ],
+  "per_class_val_dice_milestones": {
+    "E0": {"defect_a": 0.0, "defect_b": 0.0, "defect_c": 0.44, "defect_d": 0.526},
+    "E2": {"defect_a": 0.183, "defect_b": 0.0, "defect_c": 0.551, "defect_d": 0.584},
+    "E5": {"defect_a": 0.338, "defect_b": 0.132, "defect_c": 0.638, "defect_d": 0.706},
+    "E7/9": {"defect_a": 0.369, "defect_b": 0.131, "defect_c": 0.654, "defect_d": 0.722},
+    "E11": {"defect_a": 0.402, "defect_b": 0.283, "defect_c": 0.662, "defect_d": 0.731},
+    "17o": {"defect_a": 0.411, "defect_b": 0.308, "defect_c": 0.667, "defect_d": 0.738},
+    "19d": {"defect_a": 0.388, "defect_b": 0.435, "defect_c": 0.68, "defect_d": 0.755},
+    "50a": {"defect_a": 0.462, "defect_b": 0.419, "defect_c": 0.719, "defect_d": 0.8}
+  },
+  "fold0_error_decomposition_25a": {
+    "evaluation_subset": "462 strictly unseen Fold-0 strips (1,848 pairs: 291 present, 1,557 empty)",
+    "pearson_r_vs_public_lb": 0.996,
+    "unseen_val_vs_lb_trajectory": {
+      "unseen_val": [0.73109, 0.7354, 0.74012, 0.7438, 0.74465, 0.7458, 0.7469, 0.74748, 0.7575, 0.76056, 0.76318, 0.76395, 0.7642, 0.7646, 0.76487],
+      "public_lb": [0.69677, 0.69797, 0.70131, 0.704, 0.70448, 0.70743, 0.71011, 0.71284, 0.7163, 0.71698, 0.7171, 0.71724, 0.71727, 0.71736, 0.71742]
+    },
+    "error_components": {
+      "boundary_imperfection_tp": {
+        "pairs": 256,
+        "total_present": 291,
+        "mean_dice": 0.707,
+        "score_impact": -0.1804,
+        "approx_share_of_total_error_pct": 65.0
+      },
+      "missed_present_fn": {
+        "pairs": 35,
+        "total_present": 291,
+        "fn_rate_pct": 12.0,
+        "score_impact": -0.0595
+      },
+      "false_positive_empty_fp": {
+        "pairs": 61,
+        "total_empty": 1557,
+        "fp_rate_pct": 3.92,
+        "score_impact": -0.0118
+      }
+    },
+    "p90_diagnosis": {
+      "high_confidence_halo_bloat": {
+        "regime": "p90 >= +0.80",
+        "cause": "pos_weight=[3, 10, 1, 1]",
+        "pred_to_gt_area_ratio": {
+          "defect_a": 1.49,
+          "defect_b": 2.82,
+          "defect_c": 1.24
+        },
+        "remediation": "progressive_halo_trim -> 0.70448 Public LB"
+      },
+      "low_confidence_under_segmentation": {
+        "regime": "p90 < -0.30",
+        "pred_to_gt_area_ratio_range": [0.19, 0.28],
+        "remediation": "anisotropic_faint_iceberg_grow -> 0.71284 Public LB"
+      }
+    }
+  },
+  "negative_controls": [
+    {
+      "id": "E33a",
+      "name": "5-Channel Mutually Exclusive Softmax Head",
+      "input_size": "224x1344",
+      "baseline_val_score": 0.7332,
+      "val_score": 0.5944,
+      "fg_dice": 0.461,
+      "macro_f1": 0.3788,
+      "empty_spec": 0.9056,
+      "defect_a_dice_from": 0.381,
+      "defect_a_dice_to": 0.157,
+      "public_lb_outcome": "dropped",
+      "root_cause": "98.8% background pixels dominate the shared softmax denominator; 4 independent sigmoid channels perform substantially better."
+    },
+    {
+      "id": "53a",
+      "name": "Cross-Class Mutual Exclusion Carving",
+      "baseline_public_lb": 0.71742,
+      "public_lb": 0.70789,
+      "delta_public_lb": -0.00953,
+      "root_cause": "Although ground-truth masks have 0 pixel overlap, each (image_id, defect_type) row is evaluated independently; carving uncertain boundary pixels degrades secondary-class recall."
+    }
+  ],
+  "final_submission_50a": {
+    "rows": 12000,
+    "non_empty_masks": 2962,
+    "per_class_masks": {
+      "defect_a": 544,
+      "defect_b": 279,
+      "defect_c": 1191,
+      "defect_d": 948
+    },
+    "pixel_delta_vs_25a_pct": {
+      "defect_a": 23.0,
+      "defect_b": -15.8,
+      "defect_c": -4.5,
+      "defect_d": -9.8
+    },
+    "public_lb": 0.71742,
+    "val_score": 0.7649
+  }
+}

@@ -1,0 +1,91 @@
+"""Model factory registry and parameter inspection utilities."""
+
+from __future__ import annotations
+
+import torch.nn as nn
+
+from surfaceguard.constants import NUM_CLASSES
+from surfaceguard.models.edge_unet import EdgeContrastPlusUNet
+from surfaceguard.models.resnet_unet import ResNetUNet
+from surfaceguard.models.strip_unet import StripSCSEPlusUNet
+from surfaceguard.models.unet import UNet
+
+_ARCH_ALIASES: dict[str, str] = {
+    "unet": "unet",
+    "scratch_unet": "unet",
+    "resnetunet": "resnet_unet",
+    "resnet_unet": "resnet_unet",
+    "stripscseplusunet": "strip_scse_plus_unet",
+    "strip_scse_plus_unet": "strip_scse_plus_unet",
+    "edgecontrastplusunet": "edge_contrast_plus_unet",
+    "edge_contrast_plus_unet": "edge_contrast_plus_unet",
+}
+
+CANONICAL_ARCHITECTURES: tuple[str, ...] = (
+    "unet",
+    "resnet_unet",
+    "strip_scse_plus_unet",
+    "edge_contrast_plus_unet",
+)
+
+
+def normalize_arch_name(arch: str) -> str:
+    """Resolve user-provided architecture names and class aliases to canonical keys."""
+    key = arch.strip().lower().replace("-", "_")
+    if key in _ARCH_ALIASES:
+        return _ARCH_ALIASES[key]
+    compact = key.replace("_", "")
+    if compact in _ARCH_ALIASES:
+        return _ARCH_ALIASES[compact]
+    raise ValueError(
+        f"Unknown architecture '{arch}'. Supported: {', '.join(CANONICAL_ARCHITECTURES)}"
+    )
+
+
+def list_models() -> list[str]:
+    """Return canonical architecture names registered in SurfaceGuard."""
+    return list(CANONICAL_ARCHITECTURES)
+
+
+def build_model(
+    arch: str,
+    backbone: str = "seresnext50_32x4d",
+    pretrained: bool = False,
+    in_chans: int = 1,
+    num_classes: int = NUM_CLASSES,
+    base_channels: int = 32,
+) -> nn.Module:
+    """Instantiate a SurfaceGuard segmentation model from canonical name or class alias."""
+    canonical = normalize_arch_name(arch)
+    if canonical == "unet":
+        return UNet(in_ch=in_chans, out_ch=num_classes, base=base_channels)
+    if canonical == "resnet_unet":
+        return ResNetUNet(
+            backbone_name=backbone,
+            pretrained=pretrained,
+            in_chans=in_chans,
+            num_classes=num_classes,
+        )
+    if canonical == "strip_scse_plus_unet":
+        return StripSCSEPlusUNet(
+            backbone_name=backbone,
+            pretrained=pretrained,
+            in_chans=in_chans,
+            num_classes=num_classes,
+        )
+    return EdgeContrastPlusUNet(
+        backbone_name=backbone,
+        pretrained=pretrained,
+        in_chans=in_chans,
+        num_classes=num_classes,
+    )
+
+
+def count_parameters(model: nn.Module) -> int:
+    """Count total parameters in a PyTorch module."""
+    return sum(int(p.numel()) for p in model.parameters())
+
+
+def count_parameters_millions(model: nn.Module) -> float:
+    """Return parameter count in millions rounded to 2 decimal places."""
+    return round(count_parameters(model) / 1e6, 2)
