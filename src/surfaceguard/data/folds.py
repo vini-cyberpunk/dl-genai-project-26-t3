@@ -28,6 +28,7 @@ def compute_strip_embeddings(
         with Image.open(img_path) as im:
             thumb = im.convert("L").resize(thumb_size, Image.Resampling.BILINEAR)
             vec = np.asarray(thumb, dtype=np.float32).ravel()
+        vec = vec - float(vec.mean())
         norm = float(np.linalg.norm(vec))
         vecs.append(vec / (norm + 1e-8))
     if not vecs:
