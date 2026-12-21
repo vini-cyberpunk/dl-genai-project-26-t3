@@ -17,10 +17,12 @@ from surfaceguard.models import (
     compute_boundary_targets,
 )
 from surfaceguard.training import (
+    PresentDiceLoss,
     UnifiedBoundaryLoss,
     build_llrd_param_groups,
     build_loss,
     decompose_errors,
+    evaluate_v2,
     set_backbone_trainable,
     train_one_epoch_v2,
     train_v2,
@@ -62,10 +64,7 @@ def test_unified_strip_boundary_net_shapes_and_gn_decoder(
         "dec16",
         "dec8",
         "dec4",
-        "stem_s1",
-        "stem_s2",
-        "up2",
-        "up1",
+        "final_up",
         "hyper_proj",
         "boundary_feat",
         "seg_head",
@@ -262,9 +261,11 @@ def test_v2_stability_and_runtime_config_values() -> None:
         assert cfg.train.grad_accum_steps == 2
         assert cfg.train.batch_size * cfg.train.grad_accum_steps * 2 == 16
         assert cfg.train.max_runtime_minutes == pytest.approx(650.0)
-        assert cfg.model.use_highres_stem is True
-        assert cfg.model.use_multiscale_presence is True
-        assert cfg.model.use_input_norm is True
+        assert cfg.model.use_highres_stem is False
+        assert cfg.model.use_multiscale_presence is False
+        assert cfg.model.use_input_norm is False
+        assert cfg.model.vit_layer_mode == "last4"
+        assert cfg.model.head_mode == "sigmoid4"
 
     dinov3_vit = load_config("configs/v2/dinov3_vitl16_f0.yaml")
     eva02 = load_config("configs/v2/eva02_large_f0.yaml")
@@ -275,9 +276,11 @@ def test_v2_stability_and_runtime_config_values() -> None:
         assert cfg.train.grad_accum_steps == 4
         assert cfg.train.batch_size * cfg.train.grad_accum_steps * 2 == 16
         assert cfg.train.max_runtime_minutes == pytest.approx(650.0)
-        assert cfg.model.use_highres_stem is True
-        assert cfg.model.use_multiscale_presence is True
-        assert cfg.model.use_input_norm is True
+        assert cfg.model.use_highres_stem is False
+        assert cfg.model.use_multiscale_presence is False
+        assert cfg.model.use_input_norm is False
+        assert cfg.model.vit_layer_mode == "last4"
+        assert cfg.model.head_mode == "sigmoid4"
     assert eva02.data.train_csv == Path("data/train.csv")
     assert eva02.data.train_images_dir == Path("data/train")
 
@@ -467,3 +470,191 @@ def test_train_v2_max_runtime_minutes_clean_early_exit(
     assert len(summary["history"]) == 1
     assert Path(summary["last_checkpoint"]).exists()
     assert Path(summary["best_checkpoint"]).exists()
+
+
+def test_vit_layer_mode_spaced_indices_and_backward() -> None:
+    from surfaceguard.models.unified_boundary_net import ViTPatchFPNAdapter
+
+    model = build_model(
+        arch="unified_strip_boundary_net",
+        backbone="vit_tiny_patch16_dinov3_qkvb",
+        pretrained=False,
+        decoder_channels=(64, 48, 32, 16),
+        vit_layer_mode="spaced",
+    )
+    assert isinstance(model, UnifiedStripBoundaryNet)
+    assert isinstance(model.encoder, ViTPatchFPNAdapter)
+    n_blocks = len(model.encoder.backbone.blocks)
+    expected = tuple(
+        max(0, min(n_blocks - 1, int(round((k + 1) * n_blocks / 4)) - 1)) for k in range(4)
+    )
+    assert model.encoder.out_indices == expected
+
+    # Verify the spacing formula on 24-block ViT-L yields (5, 11, 17, 23).
+    assert tuple(max(0, min(23, int(round((k + 1) * 24 / 4)) - 1)) for k in range(4)) == (5, 11, 17, 23)
+
+    x = torch.rand(1, 1, 224, 224)
+    out = model(x, return_aux=True)
+    loss = out["seg_logits"].mean() + out["boundary_logits"].mean() + out["presence_logits"].mean()
+    loss.backward()
+    assert torch.isfinite(loss)
+    for name, param in model.named_parameters():
+        if param.requires_grad and param.grad is not None:
+            assert torch.isfinite(param.grad).all(), f"Bad grad on {name}"
+    assert model.encoder.backbone.blocks[0].norm1.weight.grad is not None
+    assert model.seg_head[-1].weight.grad is not None
+    assert model.boundary_head.weight.grad is not None
+    assert model.presence_head[-1].weight.grad is not None
+
+
+def test_softmax5_head_loss_and_evaluate_v2() -> None:
+    model = build_model(
+        arch="unified_strip_boundary_net",
+        backbone="convnextv2_tiny",
+        pretrained=False,
+        decoder_channels=(32, 24, 16, 16),
+        head_mode="softmax5",
+    )
+    assert isinstance(model, UnifiedStripBoundaryNet)
+    x = torch.rand(2, 1, 64, 128)
+    y = torch.zeros(2, 4, 64, 128)
+    y[0, 1, 10:30, 20:50] = 1.0
+    y[1, 3, 20:40, 60:90] = 1.0
+
+    aux = model(x, return_aux=True)
+    assert aux["seg_logits"].shape == (2, 5, 64, 128)
+    assert aux["boundary_logits"].shape == (2, 4, 64, 128)
+    assert aux["presence_logits"].shape == (2, 4)
+
+    loss_fn = build_loss(
+        LossConfig(
+            name="unified_boundary",
+            pos_weight=(4.0, 8.0, 1.0, 2.0),
+            dice_class_weights=(1.8, 3.0, 1.0, 1.4),
+        )
+    )
+    assert isinstance(loss_fn, UnifiedBoundaryLoss)
+    parts = loss_fn.forward_components(aux, y)
+    assert torch.isfinite(parts["total"])
+    parts["total"].backward()
+    for name, param in model.named_parameters():
+        if param.requires_grad:
+            assert param.grad is not None and torch.isfinite(param.grad).all(), f"Bad grad on {name}"
+
+    val_loader = DataLoader(TensorDataset(x, y), batch_size=2, shuffle=False)
+    metrics = evaluate_v2(
+        model=model,
+        loader=val_loader,
+        criterion=loss_fn,
+        device=torch.device("cpu"),
+        infer_size=(64, 128),
+        logit_thresh=0.0,
+        min_area={"defect_a": 1, "defect_b": 1, "defect_c": 1, "defect_d": 1},
+    )
+    assert 0.0 <= float(metrics["score"]) <= 1.0
+    assert torch.isfinite(torch.tensor(metrics["val_loss"]))
+
+
+def test_present_dice_loss_class_weights_and_from_probs() -> None:
+    logits = torch.tensor(
+        [
+            [
+                [[2.0, -2.0], [2.0, -2.0]],
+                [[-2.0, -2.0], [-2.0, -2.0]],
+                [[-5.0, -5.0], [-5.0, -5.0]],
+                [[0.0, 0.0], [0.0, 0.0]],
+            ]
+        ],
+        dtype=torch.float32,
+    )
+    targets = torch.zeros_like(logits)
+    targets[0, 0, :, 0] = 1.0  # class 0 present, high dice
+    targets[0, 1, :, 1] = 1.0  # class 1 present, low dice
+
+    base_loss = PresentDiceLoss(smooth=1.0)
+    l_from_logits = base_loss(logits, targets)
+    l_from_probs = base_loss(torch.sigmoid(logits), targets, from_probs=True)
+    assert torch.allclose(l_from_logits, l_from_probs, atol=1e-6)
+
+    equal_w = PresentDiceLoss(smooth=1.0, class_weights=(2.0, 2.0, 2.0, 2.0))
+    assert torch.allclose(equal_w(logits, targets), l_from_logits, atol=1e-6)
+
+    heavy_c1 = PresentDiceLoss(smooth=1.0, class_weights=(1.0, 5.0, 1.0, 1.0))
+    assert float(heavy_c1(logits, targets).item()) > float(l_from_logits.item())
+
+
+def test_cli_parsers_new_ofat_flags_and_error_analysis() -> None:
+    from scripts.error_analysis_v2 import analyze_checkpoint
+    from scripts.error_analysis_v2 import build_parser as build_ea_parser
+    from scripts.train_ddp import build_parser as build_train_parser
+
+    tr_args = build_train_parser().parse_args(
+        [
+            "--config",
+            "configs/v2/dinov3_vitl16_f0.yaml",
+            "--vit-layer-mode",
+            "spaced",
+            "--head-mode",
+            "softmax5",
+            "--pos-weight",
+            "4.0,8.0,1.0,2.0",
+            "--dice-class-weights",
+            "1.8,3.0,1.0,1.4",
+        ]
+    )
+    assert tr_args.vit_layer_mode == "spaced"
+    assert tr_args.head_mode == "softmax5"
+    assert tr_args.pos_weight == "4.0,8.0,1.0,2.0"
+    assert tr_args.dice_class_weights == "1.8,3.0,1.0,1.4"
+
+    ea_args = build_ea_parser().parse_args(
+        [
+            "--config",
+            "configs/v2/convnextv2_large_f0.yaml",
+            "--checkpoint",
+            "outputs/best_ckpt.pt",
+            "--fold",
+            "0",
+            "--thresholds",
+            "-0.5,0.0,0.5",
+            "--output-json",
+            "outputs/ea.json",
+            "--head-mode",
+            "softmax5",
+            "--vit-layer-mode",
+            "spaced",
+        ]
+    )
+    assert ea_args.fold == 0
+    assert ea_args.head_mode == "softmax5"
+    assert ea_args.vit_layer_mode == "spaced"
+
+    model = build_model(
+        arch="unified_strip_boundary_net",
+        backbone="convnextv2_tiny",
+        pretrained=False,
+        decoder_channels=(32, 24, 16, 16),
+        head_mode="softmax5",
+    )
+    x = torch.rand(2, 1, 64, 128)
+    y = torch.zeros(2, 4, 64, 128)
+    y[0, 0, 10:25, 20:45] = 1.0
+    loader = DataLoader(TensorDataset(x, y), batch_size=2, shuffle=False)
+    report = analyze_checkpoint(
+        model=model,
+        loader=loader,
+        device=torch.device("cpu"),
+        infer_size=(64, 128),
+        thresholds=(-0.5, 0.0, 0.5),
+        min_area={"defect_a": 1, "defect_b": 1, "defect_c": 1, "defect_d": 1},
+    )
+    assert set(report["size_buckets"].keys()) == {"<150px", "150-500px", "500-2000px", ">2000px"}
+    assert set(report["fp_source"].keys()) >= {"total_fp", "on_clean_steel", "on_other_defect_img"}
+    assert set(report["domain_slices"].keys()) >= {
+        "near_black_strip",
+        "normal_border",
+        "sharp_sobel",
+        "smooth_sobel",
+    }
+    assert report["presence_head"]["available"] is True
+    assert len(report["threshold_sweep"]) == 3

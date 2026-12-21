@@ -22,6 +22,7 @@ if str(_SRC_DIR) not in sys.path:
     sys.path.insert(0, str(_SRC_DIR))
 
 from surfaceguard.config import load_config  # noqa: E402
+from surfaceguard.constants import NUM_CLASSES  # noqa: E402
 from surfaceguard.data.dataset import SurfaceDataset, build_rle_lookup, seed_worker  # noqa: E402
 from surfaceguard.training.trainer import resolve_device  # noqa: E402
 from surfaceguard.training.trainer_v2 import train_v2  # noqa: E402
@@ -55,8 +56,34 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
     )
     parser.add_argument("--no-multiscale-presence", dest="use_multiscale_presence", action="store_false")
+    parser.add_argument("--vit-layer-mode", choices=["last4", "spaced"], default=None)
+    parser.add_argument("--head-mode", choices=["sigmoid4", "softmax5"], default=None)
+    parser.add_argument(
+        "--pos-weight",
+        type=str,
+        default=None,
+        help="Comma-separated positive class weights (e.g. '4.0,8.0,1.0,2.0').",
+    )
+    parser.add_argument(
+        "--dice-class-weights",
+        type=str,
+        default=None,
+        help="Comma-separated per-class PresentDice weights (e.g. '1.8,3.0,1.0,1.4').",
+    )
     parser.add_argument("--no-pretrained", dest="pretrained", action="store_false", default=None)
     return parser
+
+
+def _parse_float_tuple(raw: str, flag_name: str, expected_len: int = NUM_CLASSES) -> tuple[float, ...]:
+    parts = [tok.strip() for tok in raw.split(",") if tok.strip()]
+    if len(parts) != expected_len:
+        raise ValueError(
+            f"{flag_name} must contain {expected_len} comma-separated floats, got {raw!r}"
+        )
+    values = tuple(float(tok) for tok in parts)
+    if any(v <= 0.0 for v in values):
+        raise ValueError(f"All values in {flag_name} must be strictly positive, got {values}")
+    return values
 
 
 def _stratified_subset_ids(
@@ -113,7 +140,7 @@ def _init_distributed() -> tuple[bool, int, int, torch.device]:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    overrides: dict[str, Any] = {"data": {}, "model": {}, "train": {}}
+    overrides: dict[str, Any] = {"data": {}, "model": {}, "loss": {}, "train": {}}
     if args.data_dir is not None:
         overrides["data"]["data_dir"] = args.data_dir
     if args.train_csv is not None:
@@ -146,6 +173,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         overrides["model"]["use_input_norm"] = args.use_input_norm
     if args.use_multiscale_presence is not None:
         overrides["model"]["use_multiscale_presence"] = args.use_multiscale_presence
+    if args.vit_layer_mode is not None:
+        overrides["model"]["vit_layer_mode"] = args.vit_layer_mode
+    if args.head_mode is not None:
+        overrides["model"]["head_mode"] = args.head_mode
+    if args.pos_weight is not None:
+        overrides["loss"]["pos_weight"] = _parse_float_tuple(args.pos_weight, "--pos-weight")
+    if args.dice_class_weights is not None:
+        overrides["loss"]["dice_class_weights"] = _parse_float_tuple(
+            args.dice_class_weights, "--dice-class-weights"
+        )
     if args.pretrained is not None:
         overrides["model"]["pretrained"] = args.pretrained
 

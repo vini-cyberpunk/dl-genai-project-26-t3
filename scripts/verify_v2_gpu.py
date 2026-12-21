@@ -169,6 +169,8 @@ def _verify_one_config(
         use_highres_stem=cfg.model.use_highres_stem,
         use_multiscale_presence=cfg.model.use_multiscale_presence,
         use_input_norm=cfg.model.use_input_norm,
+        vit_layer_mode=cfg.model.vit_layer_mode,
+        head_mode=cfg.model.head_mode,
     ).to(device)
     set_backbone_trainable(base_model, True)
 

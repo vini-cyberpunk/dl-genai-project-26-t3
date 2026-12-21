@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 import torch.nn as nn
 
 from surfaceguard.constants import NUM_CLASSES
@@ -68,9 +70,11 @@ def build_model(
     decoder_channels: tuple[int, int, int, int] = (256, 128, 64, 32),
     drop_path_rate: float = 0.0,
     grad_checkpointing: bool = False,
-    use_highres_stem: bool = True,
-    use_multiscale_presence: bool = True,
-    use_input_norm: bool = True,
+    use_highres_stem: bool = False,
+    use_multiscale_presence: bool = False,
+    use_input_norm: bool = False,
+    vit_layer_mode: Literal["last4", "spaced"] = "last4",
+    head_mode: Literal["sigmoid4", "softmax5"] = "sigmoid4",
 ) -> nn.Module:
     """Instantiate a SurfaceGuard segmentation model from canonical name or class alias."""
     canonical = normalize_arch_name(arch)
@@ -116,6 +120,8 @@ def build_model(
             use_highres_stem=use_highres_stem,
             use_multiscale_presence=use_multiscale_presence,
             use_input_norm=use_input_norm,
+            vit_layer_mode=vit_layer_mode,
+            head_mode=head_mode,
         )
     return EdgeContrastPlusUNet(
         backbone_name=backbone,

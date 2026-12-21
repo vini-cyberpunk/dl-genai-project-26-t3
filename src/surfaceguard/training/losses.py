@@ -75,23 +75,50 @@ class BCESoftDiceLoss(nn.Module):
 class PresentDiceLoss(nn.Module):
     """Decoupled Soft-Dice computed strictly over present (image, class) mask pairs."""
 
-    def __init__(self, smooth: float = 1.0) -> None:
+    class_weights: torch.Tensor | None
+
+    def __init__(
+        self,
+        smooth: float = 1.0,
+        class_weights: Sequence[float] | None = None,
+    ) -> None:
         super().__init__()
         self.smooth = smooth
+        if class_weights is not None:
+            cw = torch.tensor(list(class_weights), dtype=torch.float32)
+            if cw.ndim != 1 or cw.numel() == 0 or bool((cw <= 0.0).any()):
+                raise ValueError("class_weights must be a 1D sequence of strictly positive floats")
+            self.register_buffer("class_weights", cw)
+        else:
+            self.class_weights = None
 
-    def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
-        probs = torch.sigmoid(logits.float())
+    def forward(
+        self,
+        inputs: torch.Tensor,
+        targets: torch.Tensor,
+        from_probs: bool = False,
+    ) -> torch.Tensor:
+        probs = inputs.float() if from_probs else torch.sigmoid(inputs.float())
         tgt = targets.float()
         present_mask = tgt.sum(dim=(2, 3)) > 0.0
         if not bool(present_mask.any()):
-            return logits.float().sum() * 0.0
+            return inputs.float().sum() * 0.0
 
         probs_p = probs[present_mask]
         tgt_p = tgt[present_mask]
-        inter = (probs_p * tgt_p).sum(dim=1)
-        denom = probs_p.sum(dim=1) + tgt_p.sum(dim=1)
-        dice_per_pair = (2.0 * inter + self.smooth) / (denom + self.smooth)
-        return 1.0 - dice_per_pair.mean()
+        inter = (probs_p * tgt_p).sum(dim=(1, 2))
+        denom = probs_p.sum(dim=(1, 2)) + tgt_p.sum(dim=(1, 2))
+        dice_loss_per_pair = 1.0 - (2.0 * inter + self.smooth) / (denom + self.smooth)
+        if self.class_weights is not None:
+            if self.class_weights.numel() != tgt.shape[1]:
+                raise ValueError(
+                    f"class_weights length {self.class_weights.numel()} does not match "
+                    f"target channels {tgt.shape[1]}"
+                )
+            cw = self.class_weights.to(device=probs.device, dtype=torch.float32)
+            pair_weights = cw.view(1, -1).expand_as(present_mask)[present_mask]
+            return (dice_loss_per_pair * pair_weights).sum() / pair_weights.sum().clamp(min=1e-8)
+        return dice_loss_per_pair.mean()
 
 
 def _lovasz_grad(gt_sorted: torch.Tensor) -> torch.Tensor:
@@ -201,6 +228,7 @@ class UnifiedBoundaryLoss(nn.Module):
         presence_weight: float = 0.15,
         boundary_kernel_size: int = 3,
         seg_region_loss: str = "present_dice",
+        dice_class_weights: Sequence[float] | None = None,
         smooth: float = 1.0,
     ) -> None:
         super().__init__()
@@ -209,7 +237,7 @@ class UnifiedBoundaryLoss(nn.Module):
         if region_key == "lovasz_hinge":
             self.region_loss: nn.Module = LovaszHingeLoss()
         elif region_key == "present_dice":
-            self.region_loss = PresentDiceLoss(smooth=smooth)
+            self.region_loss = PresentDiceLoss(smooth=smooth, class_weights=dice_class_weights)
         else:
             raise ValueError(
                 f"Unsupported seg_region_loss '{seg_region_loss}': expected 'present_dice' or 'lovasz_hinge'"
@@ -239,13 +267,37 @@ class UnifiedBoundaryLoss(nn.Module):
             pres_logits = None
 
         tgt = targets.float()
-        l_bce = self.bce(seg_logits, tgt)
-        l_region = cast(torch.Tensor, self.region_loss(seg_logits, tgt))
-        l_hinge = (
-            self.empty_hinge(seg_logits, tgt)
-            if self.empty_hinge_weight > 0.0
-            else seg_logits.float().sum() * 0.0
-        )
+        if seg_logits.shape[1] == tgt.shape[1] + 1:
+            has_any = tgt.sum(dim=1) > 0.0
+            cls_idx = tgt.argmax(dim=1) + 1
+            target_idx = torch.where(has_any, cls_idx, torch.zeros_like(cls_idx)).long()
+            ce_weight: torch.Tensor | None = None
+            if self.bce.pos_weight is not None:
+                pw_flat = self.bce.pos_weight.to(
+                    device=seg_logits.device, dtype=torch.float32
+                ).flatten()
+                bg_w = torch.ones(1, device=seg_logits.device, dtype=torch.float32)
+                ce_weight = torch.cat([bg_w, pw_flat], dim=0)
+            l_bce = F.cross_entropy(seg_logits.float(), target_idx, weight=ce_weight)
+            probs_fg = F.softmax(seg_logits.float(), dim=1)[:, 1:]
+            if isinstance(self.region_loss, PresentDiceLoss):
+                l_region = self.region_loss(probs_fg, tgt, from_probs=True)
+            else:
+                fg_logits = torch.logit(probs_fg.clamp(1e-5, 1.0 - 1e-5))
+                l_region = cast(torch.Tensor, self.region_loss(fg_logits, tgt))
+            l_hinge = (
+                self.empty_hinge(torch.logit(probs_fg.clamp(1e-5, 1.0 - 1e-5)), tgt)
+                if self.empty_hinge_weight > 0.0
+                else seg_logits.float().sum() * 0.0
+            )
+        else:
+            l_bce = self.bce(seg_logits, tgt)
+            l_region = cast(torch.Tensor, self.region_loss(seg_logits, tgt))
+            l_hinge = (
+                self.empty_hinge(seg_logits, tgt)
+                if self.empty_hinge_weight > 0.0
+                else seg_logits.float().sum() * 0.0
+            )
 
         if bnd_logits is not None and self.boundary_weight > 0.0:
             bnd_tgt = compute_boundary_targets(tgt, kernel_size=self.boundary_kernel_size)
@@ -319,6 +371,7 @@ def build_loss(loss_cfg: LossConfig) -> nn.Module:
             presence_weight=loss_cfg.presence_weight,
             boundary_kernel_size=loss_cfg.boundary_kernel_size,
             seg_region_loss=loss_cfg.seg_region_loss,
+            dice_class_weights=loss_cfg.dice_class_weights,
             smooth=loss_cfg.smooth,
         )
     raise ValueError(f"Unsupported loss name: '{loss_cfg.name}'")

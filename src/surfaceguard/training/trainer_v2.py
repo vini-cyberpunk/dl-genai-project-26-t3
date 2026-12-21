@@ -270,13 +270,20 @@ def evaluate_v2(
         total_loss += float(loss.item())
         n_batches += 1
 
-        logits_np = logits.float().cpu().numpy()
+        logits_f32 = logits.float()
+        if logits_f32.shape[1] == len(CLASSES) + 1:
+            scores_np = F.softmax(logits_f32, dim=1)[:, 1:].cpu().numpy()
+            eff_thresh = float(torch.sigmoid(torch.tensor(logit_thresh, dtype=torch.float32)).item())
+        else:
+            scores_np = logits_f32.cpu().numpy()
+            eff_thresh = float(logit_thresh)
+
         gt_np = y.numpy() > 0.5
-        batch_sz = logits_np.shape[0]
+        batch_sz = scores_np.shape[0]
         pred_b = np.zeros_like(gt_np, dtype=bool)
         for sample_idx in range(batch_sz):
             for cls_idx, cls_name in enumerate(CLASSES):
-                raw_m = logits_np[sample_idx, cls_idx] >= logit_thresh
+                raw_m = scores_np[sample_idx, cls_idx] >= eff_thresh
                 pred_b[sample_idx, cls_idx] = filter_small_components(
                     raw_m, int(area_cfg.get(cls_name, 0))
                 )
@@ -375,6 +382,8 @@ def train_v2(
             use_highres_stem=cfg.model.use_highres_stem,
             use_multiscale_presence=cfg.model.use_multiscale_presence,
             use_input_norm=cfg.model.use_input_norm,
+            vit_layer_mode=cfg.model.vit_layer_mode,
+            head_mode=cfg.model.head_mode,
         )
     )
     base_model.to(dev)
@@ -549,6 +558,8 @@ def train_v2(
                         "use_highres_stem": cfg.model.use_highres_stem,
                         "use_multiscale_presence": cfg.model.use_multiscale_presence,
                         "use_input_norm": cfg.model.use_input_norm,
+                        "vit_layer_mode": cfg.model.vit_layer_mode,
+                        "head_mode": cfg.model.head_mode,
                     },
                     best_ckpt_path,
                 )
@@ -568,6 +579,8 @@ def train_v2(
                     "use_highres_stem": cfg.model.use_highres_stem,
                     "use_multiscale_presence": cfg.model.use_multiscale_presence,
                     "use_input_norm": cfg.model.use_input_norm,
+                    "vit_layer_mode": cfg.model.vit_layer_mode,
+                    "head_mode": cfg.model.head_mode,
                 },
                 last_ckpt_path,
             )

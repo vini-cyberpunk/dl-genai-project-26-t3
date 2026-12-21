@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, Field, field_validator
@@ -45,9 +45,11 @@ class ModelConfig(BaseModel):
     decoder_channels: tuple[int, int, int, int] = (256, 128, 64, 32)
     drop_path_rate: float = Field(default=0.0, ge=0.0, lt=1.0)
     grad_checkpointing: bool = False
-    use_highres_stem: bool = True
-    use_multiscale_presence: bool = True
-    use_input_norm: bool = True
+    use_highres_stem: bool = False
+    use_multiscale_presence: bool = False
+    use_input_norm: bool = False
+    vit_layer_mode: Literal["last4", "spaced"] = "last4"
+    head_mode: Literal["sigmoid4", "softmax5"] = "sigmoid4"
 
 
 class LossConfig(BaseModel):
@@ -64,6 +66,7 @@ class LossConfig(BaseModel):
     boundary_weight: float = Field(default=0.20, ge=0.0)
     presence_weight: float = Field(default=0.15, ge=0.0)
     boundary_kernel_size: int = Field(default=3, ge=3)
+    dice_class_weights: tuple[float, ...] | None = None
 
     @field_validator("pos_weight")
     @classmethod
@@ -72,6 +75,21 @@ class LossConfig(BaseModel):
             raise ValueError(f"pos_weight must have {NUM_CLASSES} entries, got {len(value)}")
         if any(w <= 0.0 for w in value):
             raise ValueError("All pos_weight values must be strictly positive")
+        return tuple(float(w) for w in value)
+
+    @field_validator("dice_class_weights")
+    @classmethod
+    def _validate_dice_class_weights(
+        cls, value: tuple[float, ...] | None
+    ) -> tuple[float, ...] | None:
+        if value is None:
+            return None
+        if len(value) != NUM_CLASSES:
+            raise ValueError(
+                f"dice_class_weights must have {NUM_CLASSES} entries, got {len(value)}"
+            )
+        if any(w <= 0.0 for w in value):
+            raise ValueError("All dice_class_weights values must be strictly positive")
         return tuple(float(w) for w in value)
 
 

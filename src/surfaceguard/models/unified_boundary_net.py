@@ -211,11 +211,16 @@ class ViTPatchFPNAdapter(BaseEncoderAdapter):
         drop_path_rate: float = 0.0,
         out_indices: int | tuple[int, int, int, int] = 4,
         patch_size: int = 16,
+        vit_layer_mode: Literal["last4", "spaced"] = "last4",
     ) -> None:
         super().__init__()
+        if vit_layer_mode not in {"last4", "spaced"}:
+            raise ValueError(
+                f"Unsupported vit_layer_mode '{vit_layer_mode}': expected 'last4' or 'spaced'"
+            )
         self.backbone_name = backbone_name
-        self.out_indices = out_indices
         self.patch_size = patch_size
+        self.vit_layer_mode = vit_layer_mode
         kwargs: dict[str, Any] = {
             "pretrained": pretrained,
             "in_chans": in_chans,
@@ -226,6 +231,26 @@ class ViTPatchFPNAdapter(BaseEncoderAdapter):
             kwargs["drop_path_rate"] = drop_path_rate
         backbone: Any = timm.create_model(backbone_name, **kwargs)
         self.backbone = backbone
+
+        self.out_indices: int | tuple[int, int, int, int]
+        if vit_layer_mode == "spaced":
+            if not hasattr(backbone, "blocks"):
+                raise ValueError(
+                    f"Backbone '{backbone_name}' has no 'blocks' attribute for vit_layer_mode='spaced'"
+                )
+            n_blocks = len(backbone.blocks)
+            if n_blocks < 4:
+                raise ValueError(
+                    f"Expected at least 4 transformer blocks for vit_layer_mode='spaced', got {n_blocks}"
+                )
+            self.out_indices = (
+                max(0, min(n_blocks - 1, int(round(1 * n_blocks / 4)) - 1)),
+                max(0, min(n_blocks - 1, int(round(2 * n_blocks / 4)) - 1)),
+                max(0, min(n_blocks - 1, int(round(3 * n_blocks / 4)) - 1)),
+                max(0, min(n_blocks - 1, int(round(4 * n_blocks / 4)) - 1)),
+            )
+        else:
+            self.out_indices = out_indices
 
         embed_dim = int(backbone.embed_dim)
         base = min(max(embed_dim // 2, 64), 256)
@@ -400,6 +425,7 @@ def build_encoder_adapter(
     in_chans: int = 1,
     drop_path_rate: float = 0.0,
     grad_checkpointing: bool = False,
+    vit_layer_mode: Literal["last4", "spaced"] = "last4",
 ) -> BaseEncoderAdapter:
     """Select and construct the appropriate encoder adapter for a backbone identifier."""
     lower = backbone_name.strip().lower()
@@ -421,6 +447,7 @@ def build_encoder_adapter(
             in_chans=in_chans,
             drop_path_rate=drop_path_rate,
             patch_size=patch_size,
+            vit_layer_mode=vit_layer_mode,
         )
     else:
         adapter = HierarchicalTimmAdapter(
@@ -450,16 +477,29 @@ class UnifiedStripBoundaryNet(nn.Module):
         decoder_channels: tuple[int, int, int, int] = (256, 128, 64, 32),
         drop_path_rate: float = 0.0,
         grad_checkpointing: bool = False,
-        use_highres_stem: bool = True,
-        use_multiscale_presence: bool = True,
-        use_input_norm: bool = True,
+        use_highres_stem: bool = False,
+        use_multiscale_presence: bool = False,
+        use_input_norm: bool = False,
+        vit_layer_mode: Literal["last4", "spaced"] = "last4",
+        head_mode: Literal["sigmoid4", "softmax5"] = "sigmoid4",
     ) -> None:
         super().__init__()
+        if head_mode not in {"sigmoid4", "softmax5"}:
+            raise ValueError(
+                f"Unsupported head_mode '{head_mode}': expected 'sigmoid4' or 'softmax5'"
+            )
+        if vit_layer_mode not in {"last4", "spaced"}:
+            raise ValueError(
+                f"Unsupported vit_layer_mode '{vit_layer_mode}': expected 'last4' or 'spaced'"
+            )
         self.backbone_name = backbone_name
         self.num_classes = num_classes
         self.use_highres_stem = use_highres_stem
         self.use_multiscale_presence = use_multiscale_presence
         self.use_input_norm = use_input_norm
+        self.vit_layer_mode = vit_layer_mode
+        self.head_mode = head_mode
+        self.seg_out_channels = num_classes + 1 if head_mode == "softmax5" else num_classes
 
         if self.use_input_norm:
             self.register_buffer("input_mean", torch.tensor(0.449, dtype=torch.float32))
@@ -471,6 +511,7 @@ class UnifiedStripBoundaryNet(nn.Module):
             in_chans=in_chans,
             drop_path_rate=drop_path_rate,
             grad_checkpointing=grad_checkpointing,
+            vit_layer_mode=vit_layer_mode,
         )
         c4, c8, c16, c32 = self.encoder.out_channels
         d0, d1, d2, d3 = decoder_channels
@@ -515,7 +556,7 @@ class UnifiedStripBoundaryNet(nn.Module):
         self.seg_head = nn.Sequential(
             ConvGNAct(hyper_ch + bnd_ch + num_classes, hyper_ch, kernel_size=3, padding=1),
             SCSEModule(hyper_ch, reduction=16),
-            nn.Conv2d(hyper_ch, num_classes, kernel_size=1),
+            nn.Conv2d(hyper_ch, self.seg_out_channels, kernel_size=1),
         )
 
         pres_in = d0 * 2 + d2 if self.use_multiscale_presence else d0 * 2
