@@ -124,12 +124,25 @@ def inspect_checkpoint_arch(
 ) -> tuple[str, str]:
     """Infer canonical architecture name and timm encoder backbone from state_dict keys."""
     keys = list(state_dict.keys())
-    if any(k.startswith("edge_ref.") or k.startswith("base.") for k in keys):
+    if any(k.startswith("edge_ref.") for k in keys):
         arch = "edge_contrast_plus_unet"
         prefix = "base.encoder."
+    elif any(k.startswith("base.context.") for k in keys) and any(
+        k.startswith("proj8.") or k.startswith("ref_head.") for k in keys
+    ):
+        arch = "strip_scse_hyper_plus_unet"
+        prefix = "base.encoder."
+    elif any(k.startswith("context.") for k in keys) and any(
+        k.startswith("blocks.") or k.startswith("fuse.") for k in keys
+    ):
+        arch = "strip_scse_hyper_unet"
+        prefix = "encoder."
     elif any(k.startswith("strip.") or k.startswith("ref_b1.") or k.startswith("ref_fuse.") for k in keys):
         arch = "strip_scse_plus_unet"
         prefix = "encoder."
+    elif any(k.startswith("base.") for k in keys):
+        arch = "edge_contrast_plus_unet"
+        prefix = "base.encoder."
     elif any(k.startswith("encoder.") for k in keys):
         arch = "resnet_unet"
         prefix = "encoder."

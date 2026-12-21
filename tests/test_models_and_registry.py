@@ -8,6 +8,8 @@ import torch
 from surfaceguard.models import (
     EdgeContrastPlusUNet,
     ResNetUNet,
+    StripSCSEHyperPlusUNet,
+    StripSCSEHyperUNet,
     StripSCSEPlusUNet,
     UNet,
     build_model,
@@ -21,6 +23,8 @@ def test_model_registry_lists_and_rejects_unknown() -> None:
     assert set(models) == {
         "unet",
         "resnet_unet",
+        "strip_scse_hyper_unet",
+        "strip_scse_hyper_plus_unet",
         "strip_scse_plus_unet",
         "edge_contrast_plus_unet",
     }
@@ -34,6 +38,8 @@ def test_model_registry_lists_and_rejects_unknown() -> None:
     [
         ("unet", "none", UNet),
         ("resnet_unet", "resnet34", ResNetUNet),
+        ("strip_scse_hyper_unet", "resnet34", StripSCSEHyperUNet),
+        ("strip_scse_hyper_plus_unet", "resnet34", StripSCSEHyperPlusUNet),
         ("strip_scse_plus_unet", "resnet34", StripSCSEPlusUNet),
         ("edge_contrast_plus_unet", "resnet34", EdgeContrastPlusUNet),
     ],

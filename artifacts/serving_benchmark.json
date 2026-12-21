@@ -1,0 +1,38 @@
+{
+  "timestamp_utc": "2026-12-21T05:25:43.218090+00:00",
+  "model": {
+    "arch": "StripSCSEHyperPlusUNet",
+    "canonical_arch": "strip_scse_hyper_plus_unet",
+    "backbone": "seresnext50_32x4d",
+    "params": 35768916,
+    "params_m": 35.77,
+    "missing_keys": 0,
+    "unexpected_keys": 0,
+    "checkpoint_path": "/tmp/surfaceguard_checkpoints/surfaceguard_77876354806f8370.pt"
+  },
+  "runtime": {
+    "device": "cpu",
+    "infer_size": [
+      224,
+      1344
+    ],
+    "use_tta": false,
+    "apply_ramp": false,
+    "warmup_runs": 5,
+    "timed_runs": 25,
+    "torch_version": "2.16.0+cu132",
+    "cpu_count": 4
+  },
+  "latency_ms": {
+    "mean": 2651.499,
+    "median": 2647.86,
+    "p95": 2857.61,
+    "min": 2447.843,
+    "max": 2890.067
+  },
+  "throughput_img_per_s": 0.377,
+  "memory": {
+    "peak_rss_mb": 2098.35,
+    "cuda_peak_allocated_mb": 0.0
+  }
+}

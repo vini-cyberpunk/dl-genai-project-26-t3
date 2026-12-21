@@ -24,6 +24,10 @@ from surfaceguard.models.blocks import (  # noqa: E402
     SCSEModule,
 )
 from surfaceguard.models.edge_unet import EdgeContrastPlusUNet  # noqa: E402
+from surfaceguard.models.strip_hyper_unet import (  # noqa: E402
+    StripSCSEHyperPlusUNet,
+    StripSCSEHyperUNet,
+)
 from surfaceguard.models.strip_unet import StripSCSEPlusUNet  # noqa: E402
 from surfaceguard.postprocess.morphology import filter_small_components  # noqa: E402
 
@@ -35,6 +39,8 @@ __all__ = [
     "EdgeContrastPlusUNet",
     "H",
     "SCSEModule",
+    "StripSCSEHyperPlusUNet",
+    "StripSCSEHyperUNet",
     "StripSCSEPlusUNet",
     "W",
     "download_checkpoint",

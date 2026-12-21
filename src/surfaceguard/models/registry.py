@@ -7,6 +7,7 @@ import torch.nn as nn
 from surfaceguard.constants import NUM_CLASSES
 from surfaceguard.models.edge_unet import EdgeContrastPlusUNet
 from surfaceguard.models.resnet_unet import ResNetUNet
+from surfaceguard.models.strip_hyper_unet import StripSCSEHyperPlusUNet, StripSCSEHyperUNet
 from surfaceguard.models.strip_unet import StripSCSEPlusUNet
 from surfaceguard.models.unet import UNet
 
@@ -15,6 +16,10 @@ _ARCH_ALIASES: dict[str, str] = {
     "scratch_unet": "unet",
     "resnetunet": "resnet_unet",
     "resnet_unet": "resnet_unet",
+    "stripscsehyperunet": "strip_scse_hyper_unet",
+    "strip_scse_hyper_unet": "strip_scse_hyper_unet",
+    "stripscsehyperplusunet": "strip_scse_hyper_plus_unet",
+    "strip_scse_hyper_plus_unet": "strip_scse_hyper_plus_unet",
     "stripscseplusunet": "strip_scse_plus_unet",
     "strip_scse_plus_unet": "strip_scse_plus_unet",
     "edgecontrastplusunet": "edge_contrast_plus_unet",
@@ -24,6 +29,8 @@ _ARCH_ALIASES: dict[str, str] = {
 CANONICAL_ARCHITECTURES: tuple[str, ...] = (
     "unet",
     "resnet_unet",
+    "strip_scse_hyper_unet",
+    "strip_scse_hyper_plus_unet",
     "strip_scse_plus_unet",
     "edge_contrast_plus_unet",
 )
@@ -61,6 +68,20 @@ def build_model(
         return UNet(in_ch=in_chans, out_ch=num_classes, base=base_channels)
     if canonical == "resnet_unet":
         return ResNetUNet(
+            backbone_name=backbone,
+            pretrained=pretrained,
+            in_chans=in_chans,
+            num_classes=num_classes,
+        )
+    if canonical == "strip_scse_hyper_unet":
+        return StripSCSEHyperUNet(
+            backbone_name=backbone,
+            pretrained=pretrained,
+            in_chans=in_chans,
+            num_classes=num_classes,
+        )
+    if canonical == "strip_scse_hyper_plus_unet":
+        return StripSCSEHyperPlusUNet(
             backbone_name=backbone,
             pretrained=pretrained,
             in_chans=in_chans,

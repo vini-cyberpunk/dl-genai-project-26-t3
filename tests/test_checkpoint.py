@@ -18,7 +18,13 @@ from surfaceguard.inference.checkpoint import (
     inspect_checkpoint_arch,
     load_best_model,
 )
-from surfaceguard.models import EdgeContrastPlusUNet, StripSCSEPlusUNet, UNet
+from surfaceguard.models import (
+    EdgeContrastPlusUNet,
+    StripSCSEHyperPlusUNet,
+    StripSCSEHyperUNet,
+    StripSCSEPlusUNet,
+    UNet,
+)
 
 
 class _FakeHTTPResponse:
@@ -125,3 +131,41 @@ def test_strict_loading_and_weights_only_safety(tmp_path: Path) -> None:
     # Verify root model.py shim re-exports clean safe loader
     assert legacy_model_shim.load_best_model is load_best_model
     assert legacy_model_shim.download_checkpoint is download_checkpoint
+
+
+@torch.no_grad()
+def test_strip_scse_hyper_plus_autodetect_and_strict_roundtrip(tmp_path: Path) -> None:
+    model = StripSCSEHyperPlusUNet(backbone_name="seresnext50_32x4d", pretrained=False).eval()
+    sd = model.state_dict()
+    assert len(sd) == 564
+    non_enc = [k for k in sd if not k.startswith("base.encoder.")]
+    assert len(non_enc) == 182
+
+    arch_name, backbone = inspect_checkpoint_arch(sd)
+    assert arch_name == "strip_scse_hyper_plus_unet"
+    assert backbone == "seresnext50_32x4d"
+
+    is_edge, legacy_bb = infer_arch_and_backbone(sd)
+    assert is_edge is False
+    assert legacy_bb == "seresnext50_32x4d"
+
+    base_model = StripSCSEHyperUNet(backbone_name="seresnext50_32x4d", pretrained=False).eval()
+    base_arch, base_bb = inspect_checkpoint_arch(base_model.state_dict())
+    assert base_arch == "strip_scse_hyper_unet"
+    assert base_bb == "seresnext50_32x4d"
+
+    ckpt_path = tmp_path / "e31_seresnext50_sr224_fold3_best.pt"
+    torch.save({"model": sd}, ckpt_path)
+
+    loaded, info = load_best_model(ckpt_path, device="cpu", strict=True)
+    assert isinstance(loaded, StripSCSEHyperPlusUNet)
+    assert info["arch"] == "StripSCSEHyperPlusUNet"
+    assert info["canonical_arch"] == "strip_scse_hyper_plus_unet"
+    assert info["backbone"] == "seresnext50_32x4d"
+    assert info["missing_keys"] == 0
+    assert info["unexpected_keys"] == 0
+
+    x = torch.randn(1, 1, 64, 128)
+    out_base, out_refined = loaded.forward_with_base(x)
+    assert out_refined.shape == (1, 4, 64, 128)
+    assert torch.allclose(out_refined, out_base, atol=1e-6)

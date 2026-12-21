@@ -16,6 +16,12 @@ from surfaceguard.models.registry import (
     normalize_arch_name,
 )
 from surfaceguard.models.resnet_unet import ResNetUNet
+from surfaceguard.models.strip_hyper_unet import (
+    HyperDecoderBlockSCSE,
+    StripContextBlock,
+    StripSCSEHyperPlusUNet,
+    StripSCSEHyperUNet,
+)
 from surfaceguard.models.strip_unet import StripSCSEPlusUNet
 from surfaceguard.models.unet import UNet
 
@@ -25,8 +31,12 @@ __all__ = [
     "DecoderBlockSCSE",
     "DoubleConv",
     "EdgeContrastPlusUNet",
+    "HyperDecoderBlockSCSE",
     "ResNetUNet",
     "SCSEModule",
+    "StripContextBlock",
+    "StripSCSEHyperPlusUNet",
+    "StripSCSEHyperUNet",
     "StripSCSEPlusUNet",
     "UNet",
     "build_model",
