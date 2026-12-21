@@ -1,0 +1,153 @@
+"""2xT4 DDP training launcher for SurfaceGuard v2 (`torchrun --nproc_per_node=2 scripts/train_ddp.py`)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+import torch
+import torch.distributed as dist
+from torch.utils.data import DataLoader
+from torch.utils.data.distributed import DistributedSampler
+
+_SRC_DIR = Path(__file__).resolve().parent.parent / "src"
+if str(_SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(_SRC_DIR))
+
+from surfaceguard.config import load_config  # noqa: E402
+from surfaceguard.data.dataset import SurfaceDataset, build_rle_lookup  # noqa: E402
+from surfaceguard.training.trainer import resolve_device  # noqa: E402
+from surfaceguard.training.trainer_v2 import train_v2  # noqa: E402
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Train UnifiedStripBoundaryNet with single-node DDP.")
+    parser.add_argument("--config", type=str, required=True, help="Path to YAML config under configs/v2/")
+    parser.add_argument("--data-dir", type=str, default=None)
+    parser.add_argument("--train-csv", type=str, default=None)
+    parser.add_argument("--train-images-dir", type=str, default=None)
+    parser.add_argument("--folds-csv", type=str, default=None)
+    parser.add_argument("--fold", type=int, default=None)
+    parser.add_argument("--epochs", type=int, default=None)
+    parser.add_argument("--batch-size", type=int, default=None)
+    parser.add_argument("--grad-accum-steps", type=int, default=None)
+    parser.add_argument("--lr", type=float, default=None)
+    parser.add_argument("--output-dir", type=str, default=None)
+    parser.add_argument("--resume", action="store_true", default=None)
+    parser.add_argument("--no-pretrained", dest="pretrained", action="store_false", default=None)
+    return parser
+
+
+def _init_distributed() -> tuple[bool, int, int, torch.device]:
+    world_size = int(os.environ.get("WORLD_SIZE", "1"))
+    local_rank = int(os.environ.get("LOCAL_RANK", "0"))
+    if world_size > 1:
+        backend = "nccl" if torch.cuda.is_available() else "gloo"
+        dist.init_process_group(backend=backend)
+        if torch.cuda.is_available():
+            torch.cuda.set_device(local_rank)
+            return True, local_rank, world_size, torch.device(f"cuda:{local_rank}")
+        return True, local_rank, world_size, torch.device("cpu")
+    return False, 0, 1, resolve_device("auto")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    overrides: dict[str, Any] = {"data": {}, "model": {}, "train": {}}
+    if args.data_dir is not None:
+        overrides["data"]["data_dir"] = args.data_dir
+    if args.train_csv is not None:
+        overrides["data"]["train_csv"] = args.train_csv
+    if args.train_images_dir is not None:
+        overrides["data"]["train_images_dir"] = args.train_images_dir
+    if args.folds_csv is not None:
+        overrides["data"]["folds_csv"] = args.folds_csv
+    if args.fold is not None:
+        overrides["train"]["fold"] = args.fold
+    if args.epochs is not None:
+        overrides["train"]["epochs"] = args.epochs
+    if args.batch_size is not None:
+        overrides["train"]["batch_size"] = args.batch_size
+    if args.grad_accum_steps is not None:
+        overrides["train"]["grad_accum_steps"] = args.grad_accum_steps
+    if args.lr is not None:
+        overrides["train"]["lr"] = args.lr
+    if args.output_dir is not None:
+        overrides["train"]["output_dir"] = args.output_dir
+    if args.resume is not None:
+        overrides["train"]["resume"] = args.resume
+    if args.pretrained is not None:
+        overrides["model"]["pretrained"] = args.pretrained
+
+    cfg = load_config(args.config, overrides={k: v for k, v in overrides.items() if v})
+    is_ddp, local_rank, world_size, device = _init_distributed()
+
+    try:
+        train_df = pd.read_csv(cfg.data.train_csv, keep_default_na=False)
+        folds_df = pd.read_csv(cfg.data.folds_csv)
+        fold_col = "fold_balanced" if "fold_balanced" in folds_df.columns else "fold"
+        train_ids = folds_df.loc[folds_df[fold_col] != cfg.train.fold, "image_id"].astype(str).tolist()
+        val_ids = folds_df.loc[folds_df[fold_col] == cfg.train.fold, "image_id"].astype(str).tolist()
+        rle_map = build_rle_lookup(train_df)
+
+        shape = (cfg.data.image_height, cfg.data.image_width)
+        train_ds = SurfaceDataset(
+            train_ids, rle_map, cfg.data.train_images_dir, image_shape=shape, augment=cfg.train.augment, seed=cfg.seed + local_rank
+        )
+        val_ds = SurfaceDataset(
+            val_ids, rle_map, cfg.data.train_images_dir, image_shape=shape, augment=False, seed=cfg.seed
+        )
+
+        train_sampler: DistributedSampler[tuple[torch.Tensor, torch.Tensor]] | None = (
+            DistributedSampler(train_ds, num_replicas=world_size, rank=local_rank, shuffle=True, seed=cfg.seed)
+            if is_ddp
+            else None
+        )
+        val_sampler: DistributedSampler[tuple[torch.Tensor, torch.Tensor]] | None = (
+            DistributedSampler(val_ds, num_replicas=world_size, rank=local_rank, shuffle=False)
+            if is_ddp
+            else None
+        )
+
+        pin = device.type == "cuda"
+        train_loader = DataLoader(
+            train_ds,
+            batch_size=cfg.train.batch_size,
+            shuffle=(train_sampler is None),
+            sampler=train_sampler,
+            num_workers=cfg.train.num_workers,
+            pin_memory=pin,
+            drop_last=is_ddp,
+        )
+        val_loader = DataLoader(
+            val_ds,
+            batch_size=cfg.train.batch_size,
+            shuffle=False,
+            sampler=val_sampler,
+            num_workers=cfg.train.num_workers,
+            pin_memory=pin,
+        )
+
+        summary = train_v2(
+            cfg,
+            train_loader=train_loader,
+            val_loader=val_loader,
+            device=device,
+            local_rank=local_rank,
+        )
+        if local_rank == 0:
+            print(json.dumps({k: v for k, v in summary.items() if k != "history"}, indent=2))
+    finally:
+        if is_ddp and dist.is_initialized():
+            dist.destroy_process_group()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

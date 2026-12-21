@@ -10,6 +10,7 @@ from surfaceguard.models.resnet_unet import ResNetUNet
 from surfaceguard.models.strip_hyper_unet import StripSCSEHyperPlusUNet, StripSCSEHyperUNet
 from surfaceguard.models.strip_unet import StripSCSEPlusUNet
 from surfaceguard.models.unet import UNet
+from surfaceguard.models.unified_boundary_net import UnifiedStripBoundaryNet
 
 _ARCH_ALIASES: dict[str, str] = {
     "unet": "unet",
@@ -24,6 +25,8 @@ _ARCH_ALIASES: dict[str, str] = {
     "strip_scse_plus_unet": "strip_scse_plus_unet",
     "edgecontrastplusunet": "edge_contrast_plus_unet",
     "edge_contrast_plus_unet": "edge_contrast_plus_unet",
+    "unifiedstripboundarynet": "unified_strip_boundary_net",
+    "unified_strip_boundary_net": "unified_strip_boundary_net",
 }
 
 CANONICAL_ARCHITECTURES: tuple[str, ...] = (
@@ -33,6 +36,7 @@ CANONICAL_ARCHITECTURES: tuple[str, ...] = (
     "strip_scse_hyper_plus_unet",
     "strip_scse_plus_unet",
     "edge_contrast_plus_unet",
+    "unified_strip_boundary_net",
 )
 
 
@@ -61,6 +65,9 @@ def build_model(
     in_chans: int = 1,
     num_classes: int = NUM_CLASSES,
     base_channels: int = 32,
+    decoder_channels: tuple[int, int, int, int] = (256, 128, 64, 32),
+    drop_path_rate: float = 0.0,
+    grad_checkpointing: bool = False,
 ) -> nn.Module:
     """Instantiate a SurfaceGuard segmentation model from canonical name or class alias."""
     canonical = normalize_arch_name(arch)
@@ -93,6 +100,16 @@ def build_model(
             pretrained=pretrained,
             in_chans=in_chans,
             num_classes=num_classes,
+        )
+    if canonical == "unified_strip_boundary_net":
+        return UnifiedStripBoundaryNet(
+            backbone_name=backbone,
+            pretrained=pretrained,
+            in_chans=in_chans,
+            num_classes=num_classes,
+            decoder_channels=decoder_channels,
+            drop_path_rate=drop_path_rate,
+            grad_checkpointing=grad_checkpointing,
         )
     return EdgeContrastPlusUNet(
         backbone_name=backbone,

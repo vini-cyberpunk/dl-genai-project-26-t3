@@ -1,0 +1,61 @@
+# Fold-0 v2 ablation: ConvNeXtV2-Large hierarchical backbone with GroupNorm-scSE decoder + boundary/presence heads
+seed: 42
+
+data:
+  data_dir: "./data"
+  train_csv: "./data/train.csv"
+  train_images_dir: "./data/train"
+  sample_submission_csv: "./data/sample_submission.csv"
+  folds_csv: "./configs/folds_group099.csv"
+  image_height: 128
+  image_width: 800
+
+model:
+  arch: "unified_strip_boundary_net"
+  backbone: "convnextv2_large.fcmae_ft_in22k_in1k_384"
+  pretrained: true
+  in_chans: 1
+  num_classes: 4
+  decoder_channels: [256, 128, 64, 32]
+  drop_path_rate: 0.2
+  grad_checkpointing: true
+
+loss:
+  name: "unified_boundary"
+  pos_weight: [2.0, 4.0, 1.0, 1.0]
+  bce_weight: 0.50
+  dice_weight: 0.35
+  empty_hinge_weight: 0.0
+  seg_region_loss: "present_dice"
+  boundary_weight: 0.20
+  presence_weight: 0.15
+  boundary_kernel_size: 3
+
+train:
+  fold: 0
+  epochs: 28
+  batch_size: 4
+  grad_accum_steps: 4
+  num_workers: 4
+  lr: 2.0e-4
+  weight_decay: 1.0e-2
+  layer_decay: 0.80
+  freeze_backbone_epochs: 2
+  ema_decay: 0.995
+  amp_dtype: "float16"
+  use_amp: true
+  grad_clip_norm: 1.0
+  augment: true
+  resume: true
+  infer_size: [224, 1344]
+  output_dir: "./outputs/v2_convnextv2_large_f0"
+
+inference:
+  infer_size: [224, 1344]
+  use_tta: false
+  logit_thresh: -1.0
+  min_area:
+    defect_a: 55
+    defect_b: 98
+    defect_c: 84
+    defect_d: 266

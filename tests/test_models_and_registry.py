@@ -27,6 +27,7 @@ def test_model_registry_lists_and_rejects_unknown() -> None:
         "strip_scse_hyper_plus_unet",
         "strip_scse_plus_unet",
         "edge_contrast_plus_unet",
+        "unified_strip_boundary_net",
     }
     with pytest.raises(ValueError):
         build_model("unknown_arch")

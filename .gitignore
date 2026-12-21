@@ -32,3 +32,8 @@ submission*.csv
 .idea/
 .DS_Store
 *.swp
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example

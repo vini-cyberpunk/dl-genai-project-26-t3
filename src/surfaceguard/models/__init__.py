@@ -24,22 +24,38 @@ from surfaceguard.models.strip_hyper_unet import (
 )
 from surfaceguard.models.strip_unet import StripSCSEPlusUNet
 from surfaceguard.models.unet import UNet
+from surfaceguard.models.unified_boundary_net import (
+    BaseEncoderAdapter,
+    HierarchicalTimmAdapter,
+    SegformerEncoderAdapter,
+    UnifiedStripBoundaryNet,
+    ViTPatch16FPNAdapter,
+    build_encoder_adapter,
+    compute_boundary_targets,
+)
 
 __all__ = [
     "AnisotropicStripPooling",
+    "BaseEncoderAdapter",
     "CANONICAL_ARCHITECTURES",
     "DecoderBlockSCSE",
     "DoubleConv",
     "EdgeContrastPlusUNet",
+    "HierarchicalTimmAdapter",
     "HyperDecoderBlockSCSE",
     "ResNetUNet",
     "SCSEModule",
+    "SegformerEncoderAdapter",
     "StripContextBlock",
     "StripSCSEHyperPlusUNet",
     "StripSCSEHyperUNet",
     "StripSCSEPlusUNet",
     "UNet",
+    "UnifiedStripBoundaryNet",
+    "ViTPatch16FPNAdapter",
+    "build_encoder_adapter",
     "build_model",
+    "compute_boundary_targets",
     "count_parameters",
     "count_parameters_millions",
     "list_models",

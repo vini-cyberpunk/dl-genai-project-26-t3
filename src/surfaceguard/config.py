@@ -42,6 +42,9 @@ class ModelConfig(BaseModel):
     in_chans: int = Field(default=1, ge=1)
     num_classes: int = Field(default=NUM_CLASSES, ge=1)
     base_channels: int = Field(default=32, ge=4)
+    decoder_channels: tuple[int, int, int, int] = (256, 128, 64, 32)
+    drop_path_rate: float = Field(default=0.0, ge=0.0, lt=1.0)
+    grad_checkpointing: bool = False
 
 
 class LossConfig(BaseModel):
@@ -54,6 +57,10 @@ class LossConfig(BaseModel):
     empty_hinge_weight: float = Field(default=0.15, ge=0.0)
     empty_margin: float = -2.0
     smooth: float = Field(default=1.0, gt=0.0)
+    seg_region_loss: str = "present_dice"
+    boundary_weight: float = Field(default=0.20, ge=0.0)
+    presence_weight: float = Field(default=0.15, ge=0.0)
+    boundary_kernel_size: int = Field(default=3, ge=3)
 
     @field_validator("pos_weight")
     @classmethod
@@ -71,9 +78,15 @@ class TrainConfig(BaseModel):
     fold: int = Field(default=0, ge=0)
     epochs: int = Field(default=25, ge=1)
     batch_size: int = Field(default=8, ge=1)
+    grad_accum_steps: int = Field(default=1, ge=1)
     num_workers: int = Field(default=2, ge=0)
     lr: float = Field(default=3e-4, gt=0.0)
     weight_decay: float = Field(default=1e-4, ge=0.0)
+    layer_decay: float = Field(default=1.0, gt=0.0, le=1.0)
+    freeze_backbone_epochs: int = Field(default=0, ge=0)
+    ema_decay: float | None = Field(default=None, gt=0.0, lt=1.0)
+    amp_dtype: str = "float16"
+    resume: bool = False
     infer_size: tuple[int, int] = (224, 1344)
     use_amp: bool = True
     grad_clip_norm: float | None = 1.0
@@ -115,31 +128,65 @@ def _deep_merge(base: dict[str, Any], updates: Mapping[str, Any]) -> dict[str, A
     return merged
 
 
+def _parse_dotenv_file(dotenv_path: Path) -> dict[str, str]:
+    parsed: dict[str, str] = {}
+    for raw_line in dotenv_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].strip()
+        if "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip()
+        val = val.strip()
+        if not key:
+            continue
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in {'"', "'"}:
+            val = val[1:-1]
+        parsed[key] = val
+    return parsed
+
+
+def load_dotenv_if_present(dotenv_path: str | Path | None = None) -> dict[str, str]:
+    """Load key=value entries from .env into os.environ without overwriting existing env vars."""
+    path = Path(dotenv_path) if dotenv_path is not None else Path(".env")
+    if not path.exists() or not path.is_file():
+        return {}
+    loaded: dict[str, str] = {}
+    for key, val in _parse_dotenv_file(path).items():
+        if key not in os.environ:
+            os.environ[key] = val
+            loaded[key] = val
+    return loaded
+
+
 def _env_overrides() -> dict[str, Any]:
     data_overrides: dict[str, Any] = {}
-    if val := os.environ.get("SURFACEGUARD_DATA_DIR"):
+    if val := os.getenv("SURFACEGUARD_DATA_DIR"):
         data_overrides["data_dir"] = val
-    if val := os.environ.get("SURFACEGUARD_TRAIN_CSV"):
+    if val := os.getenv("SURFACEGUARD_TRAIN_CSV"):
         data_overrides["train_csv"] = val
-    if val := os.environ.get("SURFACEGUARD_TRAIN_IMAGES_DIR"):
+    if val := os.getenv("SURFACEGUARD_TRAIN_IMAGES_DIR"):
         data_overrides["train_images_dir"] = val
-    if val := os.environ.get("SURFACEGUARD_SAMPLE_SUB_CSV"):
+    if val := os.getenv("SURFACEGUARD_SAMPLE_SUB_CSV"):
         data_overrides["sample_submission_csv"] = val
-    if val := os.environ.get("SURFACEGUARD_FOLDS_CSV"):
+    if val := os.getenv("SURFACEGUARD_FOLDS_CSV"):
         data_overrides["folds_csv"] = val
 
     train_overrides: dict[str, Any] = {}
-    if val := os.environ.get("SURFACEGUARD_OUTPUT_DIR"):
+    if val := os.getenv("SURFACEGUARD_OUTPUT_DIR"):
         train_overrides["output_dir"] = val
 
     inf_overrides: dict[str, Any] = {}
-    if val := os.environ.get("SURFACEGUARD_CHECKPOINT_PATH"):
+    if val := os.getenv("SURFACEGUARD_CHECKPOINT_PATH"):
         inf_overrides["checkpoint_path"] = val
-    if val := os.environ.get("SURFACEGUARD_MODEL_URL") or os.environ.get("MODEL_URL"):
+    if val := os.getenv("SURFACEGUARD_MODEL_URL") or os.getenv("MODEL_URL"):
         inf_overrides["model_url"] = val
-    if val := os.environ.get("SURFACEGUARD_CACHE_DIR"):
+    if val := os.getenv("SURFACEGUARD_CACHE_DIR"):
         inf_overrides["cache_dir"] = val
-    if val := os.environ.get("SURFACEGUARD_DEVICE"):
+    if val := os.getenv("SURFACEGUARD_DEVICE"):
         inf_overrides["device"] = val
 
     out: dict[str, Any] = {}
@@ -155,8 +202,10 @@ def _env_overrides() -> dict[str, Any]:
 def load_config(
     config_path: str | Path | None = None,
     overrides: Mapping[str, Any] | None = None,
+    dotenv_path: str | Path | None = None,
 ) -> PipelineConfig:
-    """Load pipeline config from YAML, environment variables, and explicit overrides."""
+    """Load pipeline config from YAML, optional .env, environment variables, and overrides."""
+    load_dotenv_if_present(dotenv_path)
     raw: dict[str, Any] = {}
     if config_path is not None:
         path = Path(config_path)

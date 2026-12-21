@@ -64,7 +64,7 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM"]
 ignore = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["surfaceguard", "app", "model"]
+known-first-party = ["surfaceguard", "app", "model", "scripts"]
 
 [tool.mypy]
 python_version = "3.12"
