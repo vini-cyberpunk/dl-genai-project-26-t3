@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - refactor/modular-cv-pipeline
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-type-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.12 and CPU-only dependencies
+        run: |
+          uv venv --python 3.12
+          uv pip install --python .venv/bin/python --index-url https://download.pytorch.org/whl/cpu torch
+          .venv/bin/python -c "import torch; assert '+cpu' in torch.__version__, torch.__version__; print(f'torch=={torch.__version__}')" > /tmp/torch-cpu.txt
+          uv pip install --python .venv/bin/python \
+            --extra-index-url https://download.pytorch.org/whl/cpu \
+            --index-strategy unsafe-best-match \
+            -c /tmp/torch-cpu.txt \
+            -e ".[api,ui,dev]"
+
+      - name: Ruff lint
+        run: .venv/bin/ruff check src app tests app.py model.py
+
+      - name: Mypy type check
+        run: .venv/bin/mypy src/
+
+      - name: Pytest (offline CPU suite)
+        run: .venv/bin/pytest -q

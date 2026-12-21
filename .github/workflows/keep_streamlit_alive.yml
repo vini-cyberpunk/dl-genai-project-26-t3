@@ -1,0 +1,64 @@
+name: Keep Streamlit App Alive
+
+on:
+  schedule:
+    - cron: "0 */8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wake-streamlit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      STREAMLIT_URL: "https://dl-genai-project-26-t3-5xmbtjh5ccck56czd2yypb.streamlit.app/"
+    steps:
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright and Chromium
+        run: |
+          python -m pip install --upgrade pip
+          pip install playwright
+          python -m playwright install chromium --with-deps
+
+      - name: Ping and wake Streamlit Community Cloud app
+        run: |
+          python - <<'EOF'
+          import os
+          import sys
+          from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
+
+          url = os.environ["STREAMLIT_URL"]
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True)
+              page = browser.new_page()
+              try:
+                  resp = page.goto(url, wait_until="domcontentloaded", timeout=60_000)
+                  print(f"Initial HTTP status: {resp.status if resp else 'unknown'}")
+                  page.wait_for_timeout(5_000)
+
+                  wake_btn = page.get_by_role("button", name="Yes, get this app back up!")
+                  if wake_btn.count() > 0 and wake_btn.first.is_visible():
+                      print("Sleeping app detected; clicking wake-up button.")
+                      wake_btn.first.click()
+                      page.wait_for_timeout(20_000)
+
+                  # Wait briefly for Streamlit frame / title to finish rendering
+                  try:
+                      page.wait_for_selector("iframe, [data-testid='stAppViewContainer']", timeout=30_000)
+                  except PlaywrightTimeoutError:
+                      print("Warning: Streamlit container selector timed out during cold boot.")
+
+                  print(f"Final URL: {page.url}")
+                  print(f"Page title: {page.title()}")
+              except Exception as exc:
+                  print(f"Wake-up check failed: {exc}", file=sys.stderr)
+                  sys.exit(1)
+              finally:
+                  browser.close()
+          EOF
