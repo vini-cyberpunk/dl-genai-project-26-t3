@@ -26,7 +26,7 @@ loss:
   bce_weight: 0.50
   dice_weight: 0.35
   empty_hinge_weight: 0.0
-  seg_region_loss: "lovasz_hinge"
+  seg_region_loss: "present_dice"
   boundary_weight: 0.20
   presence_weight: 0.15
   boundary_kernel_size: 3
