@@ -1,0 +1,507 @@
+{
+  "arch": "unified_strip_boundary_net",
+  "backbone": "convnextv2_large.fcmae_ft_in22k_in1k_384",
+  "fold": 0,
+  "epochs": 12,
+  "start_epoch": 1,
+  "stopped_early": false,
+  "stop_reason": null,
+  "elapsed_minutes": 518.343,
+  "best_val_score": 0.8339387734301282,
+  "best_checkpoint": "/kaggle/working/v22_convnextv2_large_f0/best_ckpt.pt",
+  "last_checkpoint": "/kaggle/working/v22_convnextv2_large_f0/last_ckpt.pt",
+  "history": [
+    {
+      "epoch": 1,
+      "lr_head": 8e-05,
+      "lr_backbone": 8e-05,
+      "train_loss": 0.6188886521863558,
+      "score": 0.6257557339603345,
+      "fg_dice": 0.6430148235422769,
+      "macro_f1": 0.5453711857961638,
+      "empty_spec": 0.5854845249358022,
+      "class_dice": {
+        "defect_a": 0.4438238199245976,
+        "defect_b": 0.4178475989958701,
+        "defect_c": 0.6065506943894451,
+        "defect_d": 0.7132626298747422
+      },
+      "present_pairs": 1425,
+      "empty_pairs": 7399,
+      "missed_present_pairs": 122,
+      "fp_empty_pairs": 3067,
+      "error_decomposition": {
+        "tp_boundary": {
+          "count": 1303,
+          "total_present": 1425,
+          "mean_dice": 0.5572,
+          "score_impact": -0.91879
+        },
+        "fn_missed": {
+          "count": 122,
+          "total_present": 1425,
+          "rate": 0.0856,
+          "score_impact": -0.01639
+        },
+        "fp_empty": {
+          "count": 3067,
+          "total_empty": 7399,
+          "rate": 0.4145,
+          "score_impact": -0.12435
+        }
+      },
+      "val_loss": 0.480227492466245
+    },
+    {
+      "epoch": 2,
+      "lr_head": 4e-05,
+      "lr_backbone": 4e-05,
+      "train_loss": 0.4775416171453761,
+      "score": 0.6697929361656056,
+      "fg_dice": 0.6935296149459033,
+      "macro_f1": 0.5898869536325577,
+      "empty_spec": 0.6144073523449115,
+      "class_dice": {
+        "defect_a": 0.4675101380973257,
+        "defect_b": 0.47462604580410717,
+        "defect_c": 0.6697457427097399,
+        "defect_d": 0.7476658879190582
+      },
+      "present_pairs": 1425,
+      "empty_pairs": 7399,
+      "missed_present_pairs": 85,
+      "fp_empty_pairs": 2853,
+      "error_decomposition": {
+        "tp_boundary": {
+          "count": 1340,
+          "total_present": 1425,
+          "mean_dice": 0.5895,
+          "score_impact": -0.89022
+        },
+        "fn_missed": {
+          "count": 85,
+          "total_present": 1425,
+          "rate": 0.0596,
+          "score_impact": -0.01205
+        },
+        "fp_empty": {
+          "count": 2853,
+          "total_empty": 7399,
+          "rate": 0.3856,
+          "score_impact": -0.11568
+        }
+      },
+      "val_loss": 0.40549067553956114
+    },
+    {
+      "epoch": 3,
+      "lr_head": 8e-05,
+      "lr_backbone": 1.8984375000000002e-05,
+      "train_loss": 0.4348900061787503,
+      "score": 0.717379919155173,
+      "fg_dice": 0.7447713053557672,
+      "macro_f1": 0.6505608681907672,
+      "empty_spec": 0.6534666846871199,
+      "class_dice": {
+        "defect_a": 0.5342467568606146,
+        "defect_b": 0.5464499163279942,
+        "defect_c": 0.7163763246430277,
+        "defect_d": 0.805170474931432
+      },
+      "present_pairs": 1425,
+      "empty_pairs": 7399,
+      "missed_present_pairs": 70,
+      "fp_empty_pairs": 2564,
+      "error_decomposition": {
+        "tp_boundary": {
+          "count": 1355,
+          "total_present": 1425,
+          "mean_dice": 0.6402,
+          "score_impact": -0.86284
+        },
+        "fn_missed": {
+          "count": 70,
+          "total_present": 1425,
+          "rate": 0.0491,
+          "score_impact": -0.00762
+        },
+        "fp_empty": {
+          "count": 2564,
+          "total_empty": 7399,
+          "rate": 0.3465,
+          "score_impact": -0.10396
+        }
+      },
+      "val_loss": 0.3404192678998157
+    },
+    {
+      "epoch": 4,
+      "lr_head": 7.804226065180615e-05,
+      "lr_backbone": 1.8519794275770406e-05,
+      "train_loss": 0.3760383317795356,
+      "score": 0.7558990519960549,
+      "fg_dice": 0.7641760635064218,
+      "macro_f1": 0.6773360345304662,
+      "empty_spec": 0.7365860251385322,
+      "class_dice": {
+        "defect_a": 0.5468747953851997,
+        "defect_b": 0.6044953023965844,
+        "defect_c": 0.7409907529175865,
+        "defect_d": 0.8169832874224944
+      },
+      "present_pairs": 1425,
+      "empty_pairs": 7399,
+      "missed_present_pairs": 85,
+      "fp_empty_pairs": 1949,
+      "error_decomposition": {
+        "tp_boundary": {
+          "count": 1340,
+          "total_present": 1425,
+          "mean_dice": 0.6675,
+          "score_impact": -0.85058
+        },
+        "fn_missed": {
+          "count": 85,
+          "total_present": 1425,
+          "rate": 0.0596,
+          "score_impact": -0.00684
+        },
+        "fp_empty": {
+          "count": 1949,
+          "total_empty": 7399,
+          "rate": 0.2634,
+          "score_impact": -0.07902
+        }
+      },
+      "val_loss": 0.31200035320648895
+    },
+    {
+      "epoch": 5,
+      "lr_head": 7.236067977499791e-05,
+      "lr_backbone": 1.7171528501293448e-05,
+      "train_loss": 0.3418279781942938,
+      "score": 0.7782841549280385,
+      "fg_dice": 0.7792992223490736,
+      "macro_f1": 0.6949409521608915,
+      "empty_spec": 0.7759156642789566,
+      "class_dice": {
+        "defect_a": 0.5549833029228491,
+        "defect_b": 0.6358014416859787,
+        "defect_c": 0.7556000828498844,
+        "defect_d": 0.8333789811848535
+      },
+      "present_pairs": 1425,
+      "empty_pairs": 7399,
+      "missed_present_pairs": 76,
+      "fp_empty_pairs": 1658,
+      "error_decomposition": {
+        "tp_boundary": {
+          "count": 1349,
+          "total_present": 1425,
+          "mean_dice": 0.688,
+          "score_impact": -0.83768
+        },
+        "fn_missed": {
+          "count": 76,
+          "total_present": 1425,
+          "rate": 0.0533,
+          "score_impact": -0.00797
+        },
+        "fp_empty": {
+          "count": 1658,
+          "total_empty": 7399,
+          "rate": 0.2241,
+          "score_impact": -0.06723
+        }
+      },
+      "val_loss": 0.2891339428990276
+    },
+    {
+      "epoch": 6,
+      "lr_head": 6.351141009169893e-05,
+      "lr_backbone": 1.5071555324494961e-05,
+      "train_loss": 0.31670803140249404,
+      "score": 0.7982686093340083,
+      "fg_dice": 0.7900081942467763,
+      "macro_f1": 0.7087199319015431,
+      "empty_spec": 0.8175429112042167,
+      "class_dice": {
+        "defect_a": 0.5660567422862505,
+        "defect_b": 0.6603329859162458,
+        "defect_c": 0.7678771628465414,
+        "defect_d": 0.8406128365571348
+      },
+      "present_pairs": 1425,
+      "empty_pairs": 7399,
+      "missed_present_pairs": 80,
+      "fp_empty_pairs": 1350,
+      "error_decomposition": {
+        "tp_boundary": {
+          "count": 1345,
+          "total_present": 1425,
+          "mean_dice": 0.7027,
+          "score_impact": -0.83232
+        },
+        "fn_missed": {
+          "count": 80,
+          "total_present": 1425,
+          "rate": 0.0561,
+          "score_impact": -0.00705
+        },
+        "fp_empty": {
+          "count": 1350,
+          "total_empty": 7399,
+          "rate": 0.1825,
+          "score_impact": -0.05474
+        }
+      },
+      "val_loss": 0.2739637857745908
+    },
+    {
+      "epoch": 7,
+      "lr_head": 5.23606797749979e-05,
+      "lr_backbone": 1.2425434751293448e-05,
+      "train_loss": 0.29114359651908167,
+      "score": 0.8119759916176057,
+      "fg_dice": 0.7970788257059187,
+      "macro_f1": 0.7143462872432822,
+      "empty_spec": 0.8467360454115421,
+      "class_dice": {
+        "defect_a": 0.5706716675439116,
+        "defect_b": 0.6625177103057428,
+        "defect_c": 0.7743327639094497,
+        "defect_d": 0.8498630072140244
+      },
+      "present_pairs": 1425,
+      "empty_pairs": 7399,
+      "missed_present_pairs": 88,
+      "fp_empty_pairs": 1134,
+      "error_decomposition": {
+        "tp_boundary": {
+          "count": 1337,
+          "total_present": 1425,
+          "mean_dice": 0.7185,
+          "score_impact": -0.82636
+        },
+        "fn_missed": {
+          "count": 88,
+          "total_present": 1425,
+          "rate": 0.0618,
+          "score_impact": -0.00755
+        },
+        "fp_empty": {
+          "count": 1134,
+          "total_empty": 7399,
+          "rate": 0.1533,
+          "score_impact": -0.04598
+        }
+      },
+      "val_loss": 0.264702542582898
+    },
+    {
+      "epoch": 8,
+      "lr_head": 4e-05,
+      "lr_backbone": 9.492187500000001e-06,
+      "train_loss": 0.2706868192642089,
+      "score": 0.8229117994332529,
+      "fg_dice": 0.8036075153025771,
+      "macro_f1": 0.7218617691262579,
+      "empty_spec": 0.8679551290714962,
+      "class_dice": {
+        "defect_a": 0.5814909540020363,
+        "defect_b": 0.671259194203535,
+        "defect_c": 0.7829175164115246,
+        "defect_d": 0.8517794118879356
+      },
+      "present_pairs": 1425,
+      "empty_pairs": 7399,
+      "missed_present_pairs": 79,
+      "fp_empty_pairs": 977,
+      "error_decomposition": {
+        "tp_boundary": {
+          "count": 1346,
+          "total_present": 1425,
+          "mean_dice": 0.7251,
+          "score_impact": -0.82276
+        },
+        "fn_missed": {
+          "count": 79,
+          "total_present": 1425,
+          "rate": 0.0554,
+          "score_impact": -0.00716
+        },
+        "fp_empty": {
+          "count": 977,
+          "total_empty": 7399,
+          "rate": 0.132,
+          "score_impact": -0.03961
+        }
+      },
+      "val_loss": 0.2554354625245796
+    },
+    {
+      "epoch": 9,
+      "lr_head": 2.7639320225002108e-05,
+      "lr_backbone": 6.558940248706555e-06,
+      "train_loss": 0.254520568103318,
+      "score": 0.8280276838566305,
+      "fg_dice": 0.8051236330884887,
+      "macro_f1": 0.7216434423295202,
+      "empty_spec": 0.8814704689822949,
+      "class_dice": {
+        "defect_a": 0.5771992818671454,
+        "defect_b": 0.6706764006415574,
+        "defect_c": 0.7844740688856225,
+        "defect_d": 0.8542240179237554
+      },
+      "present_pairs": 1425,
+      "empty_pairs": 7399,
+      "missed_present_pairs": 83,
+      "fp_empty_pairs": 877,
+      "error_decomposition": {
+        "tp_boundary": {
+          "count": 1342,
+          "total_present": 1425,
+          "mean_dice": 0.728,
+          "score_impact": -0.82074
+        },
+        "fn_missed": {
+          "count": 83,
+          "total_present": 1425,
+          "rate": 0.0582,
+          "score_impact": -0.00753
+        },
+        "fp_empty": {
+          "count": 877,
+          "total_empty": 7399,
+          "rate": 0.1185,
+          "score_impact": -0.03556
+        }
+      },
+      "val_loss": 0.25394225372398016
+    },
+    {
+      "epoch": 10,
+      "lr_head": 1.648858990830108e-05,
+      "lr_backbone": 3.912819675505042e-06,
+      "train_loss": 0.23953276747918947,
+      "score": 0.8301541436527515,
+      "fg_dice": 0.8057865944986213,
+      "macro_f1": 0.7252842869553521,
+      "empty_spec": 0.8870117583457224,
+      "class_dice": {
+        "defect_a": 0.5886192256510995,
+        "defect_b": 0.672931132454645,
+        "defect_c": 0.7850591071636027,
+        "defect_d": 0.854527682552061
+      },
+      "present_pairs": 1425,
+      "empty_pairs": 7399,
+      "missed_present_pairs": 79,
+      "fp_empty_pairs": 836,
+      "error_decomposition": {
+        "tp_boundary": {
+          "count": 1346,
+          "total_present": 1425,
+          "mean_dice": 0.7284,
+          "score_impact": -0.82001
+        },
+        "fn_missed": {
+          "count": 79,
+          "total_present": 1425,
+          "rate": 0.0554,
+          "score_impact": -0.0076
+        },
+        "fp_empty": {
+          "count": 836,
+          "total_empty": 7399,
+          "rate": 0.113,
+          "score_impact": -0.0339
+        }
+      },
+      "val_loss": 0.251642746715663
+    },
+    {
+      "epoch": 11,
+      "lr_head": 7.639320225002106e-06,
+      "lr_backbone": 1.812846498706555e-06,
+      "train_loss": 0.2301750698870873,
+      "score": 0.8332244501299404,
+      "fg_dice": 0.8084350600489312,
+      "macro_f1": 0.7273308805205535,
+      "empty_spec": 0.891066360318962,
+      "class_dice": {
+        "defect_a": 0.5900352304097035,
+        "defect_b": 0.674023381807813,
+        "defect_c": 0.787494533493263,
+        "defect_d": 0.8577703763714343
+      },
+      "present_pairs": 1425,
+      "empty_pairs": 7399,
+      "missed_present_pairs": 81,
+      "fp_empty_pairs": 806,
+      "error_decomposition": {
+        "tp_boundary": {
+          "count": 1344,
+          "total_present": 1425,
+          "mean_dice": 0.7315,
+          "score_impact": -0.81772
+        },
+        "fn_missed": {
+          "count": 81,
+          "total_present": 1425,
+          "rate": 0.0568,
+          "score_impact": -0.00784
+        },
+        "fp_empty": {
+          "count": 806,
+          "total_empty": 7399,
+          "rate": 0.1089,
+          "score_impact": -0.03268
+        }
+      },
+      "val_loss": 0.25030281990452286
+    },
+    {
+      "epoch": 12,
+      "lr_head": 1.9577393481938587e-06,
+      "lr_backbone": 4.645807242295974e-07,
+      "train_loss": 0.22698154829060363,
+      "score": 0.8339387734301282,
+      "fg_dice": 0.8076599124610507,
+      "macro_f1": 0.7262976322504977,
+      "empty_spec": 0.8952561156913096,
+      "class_dice": {
+        "defect_a": 0.5915426394864922,
+        "defect_b": 0.6699525323102342,
+        "defect_c": 0.7869708005045413,
+        "defect_d": 0.8567245567007233
+      },
+      "present_pairs": 1425,
+      "empty_pairs": 7399,
+      "missed_present_pairs": 82,
+      "fp_empty_pairs": 775,
+      "error_decomposition": {
+        "tp_boundary": {
+          "count": 1343,
+          "total_present": 1425,
+          "mean_dice": 0.7306,
+          "score_impact": -0.81856
+        },
+        "fn_missed": {
+          "count": 82,
+          "total_present": 1425,
+          "rate": 0.0575,
+          "score_impact": -0.0077
+        },
+        "fp_empty": {
+          "count": 775,
+          "total_empty": 7399,
+          "rate": 0.1047,
+          "score_impact": -0.03142
+        }
+      },
+      "val_loss": 0.2511014436468426
+    }
+  ]
+}

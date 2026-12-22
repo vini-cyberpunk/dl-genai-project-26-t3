@@ -1,0 +1,265 @@
+{
+  "num_images": 2205,
+  "threshold_sweep": [
+    {
+      "threshold": -1.0,
+      "score": 0.79532,
+      "fg_dice": 0.78508,
+      "empty_spec": 0.81923,
+      "macro_f1": 0.70261,
+      "fn": 76,
+      "fp": 1337
+    },
+    {
+      "threshold": -0.5,
+      "score": 0.8023,
+      "fg_dice": 0.78826,
+      "empty_spec": 0.83505,
+      "macro_f1": 0.70355,
+      "fn": 84,
+      "fp": 1220
+    },
+    {
+      "threshold": 0.0,
+      "score": 0.80824,
+      "fg_dice": 0.7895,
+      "empty_spec": 0.85195,
+      "macro_f1": 0.70351,
+      "fn": 91,
+      "fp": 1095
+    },
+    {
+      "threshold": 0.5,
+      "score": 0.81242,
+      "fg_dice": 0.7887,
+      "empty_spec": 0.86777,
+      "macro_f1": 0.70302,
+      "fn": 96,
+      "fp": 978
+    },
+    {
+      "threshold": 1.0,
+      "score": 0.81398,
+      "fg_dice": 0.78577,
+      "empty_spec": 0.8798,
+      "macro_f1": 0.70017,
+      "fn": 105,
+      "fp": 889
+    }
+  ],
+  "best_threshold": 1.0,
+  "best_score": 0.81398,
+  "per_class": {
+    "defect_a": {
+      "gt_pos": 198,
+      "tp": 161,
+      "fn": 37,
+      "fp": 333,
+      "fg_dice": 0.57732,
+      "tp_dice": 0.61433,
+      "spec": 0.83408,
+      "recall": 0.81313,
+      "pres_auc": 0.93803
+    },
+    "defect_b": {
+      "gt_pos": 53,
+      "tp": 43,
+      "fn": 10,
+      "fp": 158,
+      "fg_dice": 0.61893,
+      "tp_dice": 0.64737,
+      "spec": 0.92658,
+      "recall": 0.81132,
+      "pres_auc": 0.95228
+    },
+    "defect_c": {
+      "gt_pos": 819,
+      "tp": 780,
+      "fn": 39,
+      "fp": 337,
+      "fg_dice": 0.75452,
+      "tp_dice": 0.70437,
+      "spec": 0.75685,
+      "recall": 0.95238,
+      "pres_auc": 0.96513
+    },
+    "defect_d": {
+      "gt_pos": 354,
+      "tp": 335,
+      "fn": 19,
+      "fp": 61,
+      "fg_dice": 0.84992,
+      "tp_dice": 0.8267,
+      "spec": 0.96704,
+      "recall": 0.94633,
+      "pres_auc": 0.98991
+    }
+  },
+  "size_buckets": {
+    "<150px": {
+      "count": 28,
+      "tp": 17,
+      "fn": 11,
+      "recall": 0.60714,
+      "fg_dice": 0.20523,
+      "tp_dice": 0.3485
+    },
+    "150-500px": {
+      "count": 172,
+      "tp": 141,
+      "fn": 31,
+      "recall": 0.81977,
+      "fg_dice": 0.47081,
+      "tp_dice": 0.5561
+    },
+    "500-2000px": {
+      "count": 489,
+      "tp": 435,
+      "fn": 54,
+      "recall": 0.88957,
+      "fg_dice": 0.64816,
+      "tp_dice": 0.68267
+    },
+    ">2000px": {
+      "count": 735,
+      "tp": 726,
+      "fn": 9,
+      "recall": 0.98776,
+      "fg_dice": 0.80259,
+      "tp_dice": 0.7876
+    }
+  },
+  "fp_source": {
+    "total_fp": 889,
+    "on_clean_steel": 432,
+    "on_other_defect_img": 457,
+    "clean_steel_share": 0.4859,
+    "other_defect_img_share": 0.5141
+  },
+  "domain_slices": {
+    "near_black_strip": {
+      "num_images": 317,
+      "score": 0.78624,
+      "fg_dice": 0.75099,
+      "empty_spec": 0.8685,
+      "fn": 23,
+      "fp": 134
+    },
+    "normal_border": {
+      "num_images": 1888,
+      "score": 0.81698,
+      "fg_dice": 0.78928,
+      "empty_spec": 0.88161,
+      "fn": 82,
+      "fp": 755
+    },
+    "sharp_sobel": {
+      "num_images": 1103,
+      "score": 0.82126,
+      "fg_dice": 0.79657,
+      "empty_spec": 0.87889,
+      "fn": 73,
+      "fp": 444
+    },
+    "smooth_sobel": {
+      "num_images": 1102,
+      "score": 0.80144,
+      "fg_dice": 0.76747,
+      "empty_spec": 0.8807,
+      "fn": 32,
+      "fp": 445
+    },
+    "sobel_median_threshold": {
+      "value": 38.312
+    }
+  },
+  "presence_head": {
+    "available": true,
+    "sweep": [
+      {
+        "gate": 0.0,
+        "score": 0.81398,
+        "fg_dice": 0.78577,
+        "empty_spec": 0.8798,
+        "fn": 105,
+        "fp": 889
+      },
+      {
+        "gate": 0.1,
+        "score": 0.82978,
+        "fg_dice": 0.78551,
+        "empty_spec": 0.93307,
+        "fn": 129,
+        "fp": 495
+      },
+      {
+        "gate": 0.2,
+        "score": 0.83601,
+        "fg_dice": 0.78508,
+        "empty_spec": 0.95484,
+        "fn": 157,
+        "fp": 334
+      },
+      {
+        "gate": 0.3,
+        "score": 0.83823,
+        "fg_dice": 0.78408,
+        "empty_spec": 0.96458,
+        "fn": 183,
+        "fp": 262
+      },
+      {
+        "gate": 0.4,
+        "score": 0.83962,
+        "fg_dice": 0.78363,
+        "empty_spec": 0.97025,
+        "fn": 206,
+        "fp": 220
+      },
+      {
+        "gate": 0.5,
+        "score": 0.84031,
+        "fg_dice": 0.78282,
+        "empty_spec": 0.97445,
+        "fn": 233,
+        "fp": 189
+      },
+      {
+        "gate": 0.6,
+        "score": 0.84043,
+        "fg_dice": 0.78126,
+        "empty_spec": 0.9785,
+        "fn": 253,
+        "fp": 159
+      },
+      {
+        "gate": 0.7,
+        "score": 0.8409,
+        "fg_dice": 0.77973,
+        "empty_spec": 0.98364,
+        "fn": 295,
+        "fp": 121
+      },
+      {
+        "gate": 0.8,
+        "score": 0.83735,
+        "fg_dice": 0.77257,
+        "empty_spec": 0.98851,
+        "fn": 336,
+        "fp": 85
+      }
+    ],
+    "best_gate": 0.7,
+    "best_score": 0.8409
+  },
+  "checkpoint": "/kaggle/working/v22_dinov3_convnext_large_f0/best_ckpt.pt",
+  "config": "configs/v2/dinov3_convnext_large_f0.yaml",
+  "fold": 0,
+  "model_flags": {
+    "use_highres_stem": false,
+    "use_multiscale_presence": true,
+    "use_input_norm": false,
+    "vit_layer_mode": "last4",
+    "head_mode": "softmax5"
+  }
+}
