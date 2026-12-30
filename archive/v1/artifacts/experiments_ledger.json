@@ -214,7 +214,7 @@
   },
   "fold0_error_decomposition_25a": {
     "evaluation_subset": "462 strictly unseen Fold-0 strips (1,848 pairs: 291 present, 1,557 empty)",
-    "pearson_r_vs_public_lb": 0.996,
+    "pearson_r_vs_public_lb": 0.965,
     "unseen_val_vs_lb_trajectory": {
       "unseen_val": [0.73109, 0.7354, 0.74012, 0.7438, 0.74465, 0.7458, 0.7469, 0.74748, 0.7575, 0.76056, 0.76318, 0.76395, 0.7642, 0.7646, 0.76487],
       "public_lb": [0.69677, 0.69797, 0.70131, 0.704, 0.70448, 0.70743, 0.71011, 0.71284, 0.7163, 0.71698, 0.7171, 0.71724, 0.71727, 0.71736, 0.71742]
@@ -225,7 +225,7 @@
         "total_present": 291,
         "mean_dice": 0.707,
         "score_impact": -0.1804,
-        "approx_share_of_total_error_pct": 65.0
+        "approx_share_of_total_error_pct": 71.7
       },
       "missed_present_fn": {
         "pairs": 35,

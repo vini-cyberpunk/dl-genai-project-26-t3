@@ -21,7 +21,7 @@ from surfaceguard.models.registry import (
     normalize_arch_name,
 )
 
-_ALLOWED_SCHEMES = {"http", "https"}
+_ALLOWED_SCHEMES = {"https"}
 
 
 def default_cache_dir() -> Path:
@@ -58,7 +58,7 @@ def download_checkpoint(
     parsed = urllib.parse.urlparse(clean_url)
     if parsed.scheme.lower() not in _ALLOWED_SCHEMES or not parsed.netloc:
         raise ValueError(
-            f"Unsupported checkpoint URL '{url}': expected http:// or https:// URL"
+            f"Unsupported checkpoint URL '{url}': expected https:// URL"
         )
 
     cache_file = cache_path_for_url(clean_url, cache_dir=cache_dir)

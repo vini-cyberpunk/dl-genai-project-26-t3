@@ -63,8 +63,10 @@ def compute_metric_from_areas(
     else:
         mean_tp_dice = 0.0
 
-    total_gt_present = float(ga[present].sum())
-    fg_dice_oracle_tp = (2.0 * float(ga[tp].sum()) / total_gt_present) if total_gt_present > 0.0 else 0.0
+    denom_oracle_tp = float(ga[tp].sum() + ga[present].sum())
+    fg_dice_oracle_tp = (
+        (2.0 * float(ga[tp].sum()) / denom_oracle_tp) if denom_oracle_tp > 0.0 else 0.0
+    )
     denom_oracle_fn = float(pa[tp].sum() + ga[present].sum())
     fg_dice_oracle_fn = (
         (2.0 * float(ia[tp].sum() + ga[fn].sum()) / denom_oracle_fn)

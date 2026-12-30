@@ -232,9 +232,14 @@ def evaluate_v2(
     local_gt_areas: list[np.ndarray] = []
     local_inter_areas: list[np.ndarray] = []
 
+    tta_warned = False
     for x, y in loader:
         x_dev = x.to(device, non_blocking=(device.type == "cuda"))
         y_dev = y.to(device, non_blocking=(device.type == "cuda"))
+
+        if use_tta and use_aux and not tta_warned and _rank() == 0:
+            logger.warning("use_tta=True is not supported with UnifiedBoundaryLoss auxiliary heads; running single-view evaluation.")
+            tta_warned = True
 
         if use_tta and not use_aux:
             views = (

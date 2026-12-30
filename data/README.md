@@ -13,7 +13,7 @@ data/
 └── test/                    # 128x800 grayscale test strips (.jpg/.png)
 ```
 
-The precomputed leak-free 5-fold split is versioned outside `data/` at `configs/folds_group099.csv`.
+The precomputed leak-free 5-fold split is versioned outside `data/` at `archive/v1/configs/folds_group099.csv`.
 
 ## Configuring Paths
 
@@ -24,9 +24,9 @@ export SURFACEGUARD_DATA_DIR="./data"
 export SURFACEGUARD_TRAIN_CSV="./data/train.csv"
 export SURFACEGUARD_TRAIN_IMAGES_DIR="./data/train"
 export SURFACEGUARD_SAMPLE_SUB_CSV="./data/sample_submission.csv"
-export SURFACEGUARD_FOLDS_CSV="./configs/folds_group099.csv"
+export SURFACEGUARD_FOLDS_CSV="./archive/v1/configs/folds_group099.csv"
 ```
 
 ## Kaggle Environment
 
-On Kaggle, mount the competition dataset alongside the precomputed model/logit datasets (`surfaceguard-ai-models` and `surfaceguard-ai-5pack-logits`) and run the graded submission notebook `notebooks/DL-23f3002456-notebook-t32026.ipynb`, or pass the mounted paths explicitly via `--data-dir`, `--train-csv`, and `--train-images-dir` when using the `surfaceguard` CLI.
+On Kaggle, mount the competition dataset alongside the precomputed model/logit datasets (`surfaceguard-ai-models` and `surfaceguard-ai-5pack-logits`) and run the graded submission notebook `archive/v1/notebooks/DL-23f3002456-notebook-t32026.ipynb`, or pass the mounted paths explicitly via `--data-dir`, `--train-csv`, and `--train-images-dir` when using the `surfaceguard` CLI.

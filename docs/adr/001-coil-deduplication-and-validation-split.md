@@ -13,14 +13,14 @@ In addition, defect prevalence is strongly imbalanced across the four classes (`
 
 1. Downsample every training strip to `16x100` grayscale and L2-normalize into a `1,600`-d vector (`src/surfaceguard/data/folds.py`).
 2. Compute pairwise cosine similarity and connect pairs with `cosine >= 0.99` into undirected connected components.
-3. Assign folds with `StratifiedGroupKFold(n_splits=5)` grouped by component ID and stratified on the 4-bit multi-label defect signature (`0000`..`1111`), saving the split to `configs/folds_group099.csv`.
+3. Assign folds with `StratifiedGroupKFold(n_splits=5)` grouped by component ID and stratified on the 4-bit multi-label defect signature (`0000`..`1111`), saving the split to `archive/v1/configs/folds_group099.csv`.
 4. Hold out a strictly unseen Fold-0 calibration subset (`462` strips, `1,848` pairs: `291` present, `1,557` empty) untouched by all 60 ensemble checkpoints for post-processing tuning.
 
 ## Evidence
 
 - `1,023` near-duplicate pairs (`cosine >= 0.99`) collapsed into `10,801` connected-component groups across the `11,393` training images.
-- Balanced fold counts in `configs/folds_group099.csv`: fold 0 = `2,279`, fold 1 = `2,275`, fold 2 = `2,280`, fold 3 = `2,285`, fold 4 = `2,274`.
-- Validation scores on the `462` unseen Fold-0 strips tracked Public LB across the `25a -> 50a` post-processing trajectory with Pearson `r = 0.996`.
+- Balanced fold counts in `archive/v1/configs/folds_group099.csv`: fold 0 = `2,279`, fold 1 = `2,275`, fold 2 = `2,280`, fold 3 = `2,285`, fold 4 = `2,274`.
+- Validation scores on the `462` unseen Fold-0 strips tracked Public LB across the 15-point `25a -> 50a` post-processing trajectory with Pearson `r = 0.965`.
 
 ## Consequences
 

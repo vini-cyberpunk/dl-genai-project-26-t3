@@ -167,6 +167,7 @@ def test_decompose_errors_counts_and_v2_yaml_configs() -> None:
     assert err["fn_missed"]["count"] == 1
     assert err["fp_empty"]["count"] == 1
     assert 0.0 < err["tp_boundary"]["mean_dice"] < 1.0
+    assert -0.70 <= err["tp_boundary"]["score_impact"] <= 0.0
     assert err["fp_empty"]["score_impact"] < 0.0
 
     for cfg_file in (

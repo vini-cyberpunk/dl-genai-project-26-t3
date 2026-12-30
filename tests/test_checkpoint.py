@@ -67,9 +67,11 @@ def test_url_hashed_checkpoint_caching_avoids_collisions(
     assert p1_cached == p1
     assert len(calls) == 2
 
-    # Reject unsafe URL schemes and short/truncated payloads
+    # Reject unsafe URL schemes (including plaintext http://) and short/truncated payloads
     with pytest.raises(ValueError):
         download_checkpoint("file:///etc/passwd", cache_dir=tmp_path)
+    with pytest.raises(ValueError):
+        download_checkpoint("http://example.com/model.pt", cache_dir=tmp_path)
     with pytest.raises(ValueError):
         download_checkpoint("https://example.com/tiny.pt", cache_dir=tmp_path, min_bytes=10_000)
 

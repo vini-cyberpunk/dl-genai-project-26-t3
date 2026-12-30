@@ -31,7 +31,7 @@ st.set_page_config(
 st.title("SurfaceGuard AI — Industrial Surface Defect Segmentation")
 st.caption(
     "IITM BS DL & GenAI Project (Roll No: 23f3002456) | "
-    "Best Model: StripSCSEPlusUNet / EdgeContrastPlusUNet | Final Public LB: 0.71742"
+    "Best Single-Model Backbone: StripSCSEHyperPlusUNet (Offline 60-Model Ensemble Public LB: 0.71742)"
 )
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
@@ -128,7 +128,11 @@ with st.sidebar.expander("Per-Class min_area (px)", expanded=False):
 # Resolve active checkpoint path
 active_ckpt_path = ""
 if uploaded_ckpt is not None:
-    tmp_path = Path(tempfile.gettempdir()) / f"uploaded_{uploaded_ckpt.name}"
+    safe_name = Path(uploaded_ckpt.name).name
+    if Path(safe_name).suffix.lower() not in {".pt", ".pth"}:
+        st.sidebar.error("Only .pt or .pth checkpoint files are allowed.")
+        st.stop()
+    tmp_path = Path(tempfile.gettempdir()) / f"uploaded_{safe_name}"
     tmp_path.write_bytes(uploaded_ckpt.getvalue())
     active_ckpt_path = str(tmp_path)
 elif ckpt_url_input:

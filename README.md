@@ -14,7 +14,7 @@ Boundary probes confirmed on the leaderboard: predicting all empty scores `0.3`,
 
 The repository separates offline competition scoring from single-model serving:
 
-- **Offline ensemble scoring (`0.69677` base / `0.71742` post-processed Public LB):** A 60-model, 5-fold ensemble across 5 precomputed `int8` logit packs (`e36`, `e37`, `e38`, `e39`, `spec`), followed by 4-boundary continuous ramp post-processing with 3-voter (`v42a`, `v43a`, `v46a`) 2-of-3 pixelwise consensus (`configs/postprocess_50a.yaml`).
+- **Offline ensemble scoring (`0.69677` base / `0.71742` post-processed Public LB):** A 60-model, 5-fold ensemble across 5 precomputed `int8` logit packs (`e36`, `e37`, `e38`, `e39`, `spec`), followed by 4-boundary continuous ramp post-processing with 3-voter (`v42a`, `v43a`, `v46a`) 2-of-3 pixelwise consensus (`archive/v1/configs/postprocess_50a.yaml`).
 - **Single-model serving (Streamlit + FastAPI):** Loads one `StripSCSEHyperPlusUNet` (`seresnext50_32x4d`, `35.77M` params / `35,768,916` parameters) from Hugging Face (`vini-cyberpunk/surfaceguard-model`) using URL-hashed caching, `torch.load(..., weights_only=True)`, and `load_state_dict(..., strict=True)` (`0` missing, `0` unexpected keys). Thresholding plus per-class connected-component `min_area` filtering runs by default; 4-boundary ramp post-processing is optional.
 
 ```mermaid
@@ -48,13 +48,13 @@ flowchart LR
 | Cross-class pixel overlap | `0` |
 | 5th-percentile GT component area (px) | `a: 55`, `b: 98`, `c: 84`, `d: 266` |
 | Mean intensity (defect vs. clean, u8) | `109.1` vs. `114.6` (`574` strips with `>= 30%` near-black edges) |
-| Coil deduplication (`configs/folds_group099.csv`) | `16x100` thumbnails, `1,023` pairs at `cosine >= 0.99` -> `10,801` groups |
+| Coil deduplication (`archive/v1/configs/folds_group099.csv`) | `16x100` thumbnails, `1,023` pairs at `cosine >= 0.99` -> `10,801` groups |
 | Balanced 5-fold counts | `0: 2,279`, `1: 2,275`, `2: 2,280`, `3: 2,285`, `4: 2,274` |
 | Unseen Fold-0 calibration subset | `462` strips (`1,848` pairs: `291` present, `1,557` empty) |
 
 Note: the verified `train.csv` counts (`5,516` clean / `48.42%`, `1,198` multi-defect) supersede stale `38.2%` clean / `161` multi-defect numbers cited in earlier report prose.
 
-## Experiment Progression (`artifacts/experiments_ledger.json`)
+## Experiment Progression (`archive/v1/artifacts/experiments_ledger.json`)
 
 | Stage | Model / Change | Input Size | Val Score | FG Dice | Macro F1 | Empty Spec | Public LB |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -75,9 +75,9 @@ Note: the verified `train.csv` counts (`5,516` clean / `48.42%`, `1,198` multi-d
 | `42a` | Role-Weighted 5-Pack (dual fields + 18 `d` rescues) | `192+224` | 0.7606 | 0.6738 | 0.5910 | 0.9631 | 0.71698 |
 | `50a / 52b` | 4-Boundary Ramp Master (64-step 3-voter consensus) | `192+224` | 0.7649 | 0.6798 | 0.5975 | 0.9634 | 0.71742 |
 
-### Error Decomposition (`25a` on 462 Unseen Fold-0 Strips, `r = 0.996` vs. Public LB)
+### Error Decomposition (`25a` on 462 Unseen Fold-0 Strips, `r = 0.965` vs. Public LB)
 
-- **Boundary error on TP pairs (`256/291`, mean Dice `0.707`):** `-0.1804` score impact (~`65%` of total error).
+- **Boundary error on TP pairs (`256/291`, mean Dice `0.707`):** `-0.1804` score impact (~`71.7%` of total error: `-0.1804 / -0.2517`).
   - High-confidence halo bloat (`p90 >= +0.80` from `pos_weight=[3,10,1,1]`): Pred/GT area ratios `1.49x` (`a`), `2.82x` (`b`), `1.24x` (`c`). Progressive halo trim lifted Public LB to `0.70448`.
   - Low-confidence under-segmentation (`p90 < -0.30`): Pred/GT area ratios `0.19x–0.28x`. Anisotropic faint-iceberg growth lifted Public LB to `0.71284`.
 - **Missed present pairs (`35/291` FN, `12.0%`):** `-0.0595` score impact.
@@ -123,12 +123,11 @@ Note: the verified `train.csv` counts (`5,516` clean / `48.42%`, `1,198` multi-d
 app/api.py                  # FastAPI service (/health, /model-info, /predict)
 app.py                      # Thin Streamlit Community Cloud entrypoint (MODEL_URL secret)
 model.py                    # Backwards-compatibility shim re-exporting from surfaceguard
-artifacts/                  # Verified EDA summary, experiment ledger, serving benchmark JSON
-configs/                    # Group-aware fold split and YAML train/post-processing configs
+artifacts/                  # Verified EDA summary, serving benchmark JSON, and v2 audit reports
+archive/v1/                 # Archived v1 ledger, configs, graded notebooks, and report PDF
+configs/                    # Active v2 fold split and YAML train/post-processing configs
 data/README.md              # Local and Kaggle dataset layout guide (raw data gitignored)
 docs/adr/                   # Architecture decision records
-notebooks/                  # Graded final notebook + archive/ for milestone notebooks
-report/                     # Graded project report PDF (preserved)
 src/surfaceguard/           # Modular PyTorch package (data, models, training, postprocess, inference, cli)
 tests/                      # Fast offline CPU pytest suite
 Dockerfile                  # Container image for FastAPI serving
