@@ -1461,11 +1461,11 @@ def _eval_tabular_av(
     mean_hgb_imp = hgb_imp_acc / max(imp_folds, 1)
 
     lr_top = [
-        {"feature": feature_names[i], "mean_abs_coef": _round_float(float(mean_lr_coef[i]), 5)}
+        {"feature": feature_names[int(i)], "mean_abs_coef": _round_float(float(mean_lr_coef[int(i)]), 5)}
         for i in np.argsort(-mean_lr_coef)[:10]
     ]
     hgb_top = [
-        {"feature": feature_names[i], "val_perm_auc_drop": _round_float(float(mean_hgb_imp[i]), 5)}
+        {"feature": feature_names[int(i)], "val_perm_auc_drop": _round_float(float(mean_hgb_imp[int(i)]), 5)}
         for i in np.argsort(-mean_hgb_imp)[:10]
     ]
     best_auc = max(lr_oof_auc, hgb_oof_auc)

@@ -89,7 +89,7 @@ def apply_jpeg_compression(
     decoded = cv2.imdecode(encoded, cv2.IMREAD_GRAYSCALE)
     if decoded is None:
         return img
-    return np.asarray(decoded, dtype=np.float32) / 255.0
+    return np.asarray(np.asarray(decoded, dtype=np.float32) / 255.0, dtype=np.float32)
 
 
 def _band_has_foreground(fg_mask: np.ndarray, side: str, band: int) -> bool:
